@@ -2,32 +2,72 @@
 
 Vitral is a general-purpose, GPU-accelerated UI framework for Rust desktop applications of any kind: productivity tools, media and creative apps, dashboards, business software, launchers, settings panels and developer tools. Simple windows and complex, data-heavy interfaces use the same building blocks.
 
+```rust
+use vitral::prelude::*;
+
+fn main() -> vitral::Result {
+    App::new()
+        .window(WindowOptions::new("Counter").size(360.0, 240.0), counter)
+        .run()
+}
+
+fn counter() -> impl View {
+    let count = signal(0);
+    column((
+        text(move || format!("Clicks: {}", count.get())).font_size(22.0),
+        container(text("Add").color(Color::WHITE))
+            .padding(Edges::symmetric(10.0, 20.0))
+            .background(Color::from_hex("#3366ff").unwrap())
+            .corner_radius(8.0)
+            .on_click(move |_| count.update(|count| *count += 1)),
+    ))
+    .gap(16.0)
+    .grow(1.0)
+    .center()
+}
+```
+
 Goals:
 
 - **General purpose:** no API is shaped around one kind of application. Building blocks such as layout, text, lists, menus, overlays and animations fit any interface, and specialized widgets go in optional crates.
+- **Plain Rust:** interfaces are written with chained methods. No macros or extra language are required.
+- **Fine-grained reactivity:** the view function runs once; when a signal changes, only the properties that read it are updated and redrawn.
 - **One portable backend:** drawing goes through `wgpu` on Windows, Linux and macOS.
 - **Accessibility from the start:** the element tree is exposed to screen readers through `accesskit`.
 - **Embedded webviews** as part of the framework, not an afterthought.
 - **Fast with large interfaces:** long virtualized lists, large amounts of text and many panes stay smooth, without slowing down small apps.
 
-> Status: early skeleton. Only `vitral-core` (geometry and colors) has code so far. See the [roadmap](docs/en/roadmap/roadmap.md) for what comes next.
+> Status: stage 1 of the [roadmap](docs/en/roadmap/roadmap.md) is done: windows, signals, Flexbox/Grid layout, rounded boxes with borders and shadows, text, mouse input and testing without a window. Keyboard input, text editing and ready-made components come in the next stages.
+
+## Getting started
+
+See the [getting started guide](docs/en/guide/getting-started.md). The examples run with:
+
+```sh
+cargo run -p vitral --example hello
+cargo run -p vitral --example counter
+```
 
 ## Crates
 
 | Crate | Purpose |
 | --- | --- |
-| `vitral` | The crate applications add (`cargo add vitral`). Brings the other crates together. |
-| `vitral-core` | Geometry, colors and the types every other crate shares. No dependencies. |
-| `vitral-layout` | Flexbox and Grid layout. |
-| `vitral-render` | GPU drawing: rectangles, rounded corners, borders, shadows, images, SVG and text. |
-| `vitral-animation` | Value transitions with easing curves driven by the frame clock. |
-| `vitral-a11y` | Screen reader support through `accesskit`. |
-| `vitral-platform` | Application windows, input events and embedded webviews. |
-| `vitral-workspace-checks` | Internal, not published. Fails the tests if the workspace depends on code outside it. |
+| `vitral` | The crate applications add (`cargo add vitral`). Brings the other crates together, with a `prelude`. |
+| `vitral-core` | Geometry, colors, corners, borders and shadows. No dependencies. |
+| `vitral-reactive` | Signals, memos, effects and scopes. |
+| `vitral-text` | Fonts, shaping, measuring and glyph rasterization (`cosmic-text`). |
+| `vitral-layout` | Flexbox and Grid layout (`taffy`). |
+| `vitral-render` | Scenes and the GPU renderer (`wgpu`): rounded boxes, borders, shadows and text, in a window or an image. |
+| `vitral-view` | The element tree, the builders (`column`, `row`, `container`, `text`) and pointer events. |
+| `vitral-platform` | `App`, windows and the event loop (`winit`). |
+| `vitral-animation` | Not started: transitions and easing (stage 4). |
+| `vitral-a11y` | Not started: screen reader support (stage 3). |
+| `vitral-testing` | Internal for now: drives interfaces in tests without a window. |
+| `vitral-workspace-checks` | Internal: fails the tests if the workspace depends on code outside it or a published crate lacks its license files. |
 
 ## Building
 
-Requires Rust 1.85 or newer.
+Requires Rust 1.89 or newer.
 
 ```sh
 cargo build --workspace
@@ -35,6 +75,10 @@ cargo test --workspace
 ```
 
 See [docs/en/README.md](docs/en/README.md) for the documentation. Portuguese: [docs/pt-BR/README.md](docs/pt-BR/README.md).
+
+## Security
+
+Report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
 
 ## License
 

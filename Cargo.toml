@@ -5,9 +5,9 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.0.1"
+version = "0.0.2"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.89"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/BadTonho/vitral"
 homepage = "https://github.com/BadTonho/vitral"
@@ -16,4 +16,17 @@ keywords = ["gui", "ui", "wgpu", "accessibility", "desktop"]
 categories = ["gui", "graphics", "rendering", "accessibility"]
 
 [workspace.dependencies]
-vitral-core = { path = "crates/core", version = "0.0.1" }
+winit = "0.30.13"
+bytemuck = { version = "1.25.2", features = ["derive"] }
+pollster = "1.0.3"
+wgpu = "30.0.2"
+taffy = "0.16.0"
+cosmic-text = "0.19.0"
+slotmap = "1.1.1"
+vitral-core = { path = "crates/core", version = "0.0.2" }
+vitral-reactive = { path = "crates/reactive", version = "0.0.2" }
+vitral-text = { path = "crates/text", version = "0.0.2" }
+vitral-layout = { path = "crates/layout", version = "0.0.2" }
+vitral-render = { path = "crates/render", version = "0.0.2" }
+vitral-view = { path = "crates/view", version = "0.0.2" }
+vitral-platform = { path = "crates/platform", version = "0.0.2" }

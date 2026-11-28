@@ -1,0 +1,19 @@
+[package]
+name = "vitral-testing"
+description = "Test interfaces built with Vitral without opening a window."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+# Not published yet: the API will change while the framework grows, and it embeds a test font.
+publish = false
+
+[dependencies]
+vitral-core.workspace = true
+vitral-render.workspace = true
+vitral-text.workspace = true
+vitral-view.workspace = true
+
+[dev-dependencies]
+vitral-reactive.workspace = true
+vitral = { path = "../vitral" }

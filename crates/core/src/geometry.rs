@@ -13,6 +13,22 @@ impl Point {
     }
 }
 
+impl std::ops::Add for Point {
+    type Output = Point;
+
+    fn add(self, other: Point) -> Point {
+        Point::new(self.x + other.x, self.y + other.y)
+    }
+}
+
+impl std::ops::Sub for Point {
+    type Output = Point;
+
+    fn sub(self, other: Point) -> Point {
+        Point::new(self.x - other.x, self.y - other.y)
+    }
+}
+
 /// A width and height. Negative values are clamped to zero.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Size {
@@ -61,12 +77,29 @@ impl Edges {
         }
     }
 
+    /// Moves the edges as one: `(top, right, bottom, left)`.
+    pub const fn new(top: f32, right: f32, bottom: f32, left: f32) -> Self {
+        Self {
+            top,
+            right,
+            bottom,
+            left,
+        }
+    }
+
     pub fn horizontal(self) -> f32 {
         self.left + self.right
     }
 
     pub fn vertical(self) -> f32 {
         self.top + self.bottom
+    }
+}
+
+impl From<f32> for Edges {
+    /// The same distance on every side.
+    fn from(value: f32) -> Self {
+        Self::all(value)
     }
 }
 
@@ -111,6 +144,24 @@ impl Rect {
         (right > left && bottom > top).then(|| Rect::new(left, top, right - left, bottom - top))
     }
 
+    /// The same rectangle moved by `offset`.
+    pub fn translated(self, offset: Point) -> Rect {
+        Rect {
+            origin: self.origin + offset,
+            size: self.size,
+        }
+    }
+
+    /// Grows the rectangle by `amount` on every side; a negative amount shrinks it.
+    pub fn expanded(self, amount: f32) -> Rect {
+        Rect::new(
+            self.origin.x - amount,
+            self.origin.y - amount,
+            self.size.width + amount * 2.0,
+            self.size.height + amount * 2.0,
+        )
+    }
+
     /// Shrinks the rectangle by `edges`; the size never becomes negative.
     pub fn inset(self, edges: Edges) -> Rect {
         Rect::new(
@@ -153,6 +204,33 @@ mod tests {
         assert_eq!(a.intersect(touching), None);
         let apart = Rect::new(500.0, 500.0, 10.0, 10.0);
         assert_eq!(a.intersect(apart), None);
+    }
+
+    #[test]
+    fn edges_from_one_value_or_four() {
+        assert_eq!(Edges::from(3.0), Edges::all(3.0));
+        let edges = Edges::new(1.0, 2.0, 3.0, 4.0);
+        assert_eq!(
+            (edges.top, edges.right, edges.bottom, edges.left),
+            (1.0, 2.0, 3.0, 4.0)
+        );
+        assert_eq!(edges.horizontal(), 6.0);
+        assert_eq!(edges.vertical(), 4.0);
+    }
+
+    #[test]
+    fn translate_and_expand() {
+        let rect = Rect::new(10.0, 10.0, 20.0, 30.0);
+        assert_eq!(
+            rect.translated(Point::new(5.0, -5.0)),
+            Rect::new(15.0, 5.0, 20.0, 30.0)
+        );
+        assert_eq!(rect.expanded(4.0), Rect::new(6.0, 6.0, 28.0, 38.0));
+        assert_eq!(rect.expanded(-20.0).size, Size::new(0.0, 0.0));
+        assert_eq!(
+            Point::new(1.0, 2.0) + Point::new(3.0, 4.0) - Point::new(1.0, 1.0),
+            Point::new(3.0, 5.0)
+        );
     }
 
     #[test]

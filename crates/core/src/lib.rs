@@ -5,6 +5,8 @@
 
 mod color;
 mod geometry;
+mod paint;
 
 pub use color::{Color, ParseColorError};
 pub use geometry::{Edges, Point, Rect, Size};
+pub use paint::{Border, Corners, Shadow};

@@ -1,3 +1,9 @@
-//! Platform: windows, input events and embedded webviews on Windows, Linux and macOS.
+//! Windows and input for the Vitral UI framework, on Windows, Linux and macOS.
 //!
-//! Empty for now.
+//! [`App`] opens the windows, runs the event loop, turns `winit` events into Vitral pointer
+//! events and redraws a window only when something it shows has changed.
+
+mod app;
+mod convert;
+
+pub use app::{App, Error, WindowOptions};

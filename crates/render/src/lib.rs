@@ -1,4 +1,17 @@
-//! Rendering: draws rectangles, rounded corners, borders, shadows, images, SVG and text on
-//! the GPU through `wgpu`.
+//! Drawing for the Vitral UI framework.
 //!
-//! Empty for now.
+//! A [`Scene`] lists what to draw, in order: boxes with rounded corners and borders, soft
+//! shadows and text, each optionally clipped to a rectangle. A [`Renderer`] draws a scene with
+//! `wgpu`, either into a window ([`WindowSurface`]) or into an [`Image`] in memory, which is
+//! how tests check the result without a window.
+//!
+//! Scenes are described in logical pixels; the renderer multiplies by the display scale, so the
+//! same scene is sharp on every screen.
+
+mod atlas;
+mod gpu;
+mod instance;
+mod scene;
+
+pub use gpu::{Image, RenderError, Renderer, WindowSurface};
+pub use scene::{BoxPaint, Primitive, Scene, SceneItem};

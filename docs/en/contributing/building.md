@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Rust 1.85 or newer (the `rust-version` of every crate; CI checks it), with the `rustfmt` and `clippy` components.
+- Rust 1.89 or newer (the `rust-version` of every crate; CI checks it), with the `rustfmt` and `clippy` components.
 
 ## Commands
 
@@ -16,6 +16,21 @@ cargo test --workspace
 ```
 
 `cargo test --workspace` includes two workspace checks. `vitral_workspace_is_self_contained` fails when any crate has a `path` dependency outside this repository. `published_crates_ship_the_license_files` fails when a crate that can be published lacks `LICENSE-MIT` or `LICENSE-APACHE`, or its copies differ from the ones at the root: Cargo only packages files inside the crate folder, so each published crate keeps its own copy. The tests need `cargo` available, which is always true when they run through Cargo.
+
+## GPU tests
+
+Some tests draw on a real GPU, or a software adapter (WARP on Windows, lavapipe on Linux), and check the pixels. Without any adapter they print `SKIPPED` and return. Set `VITRAL_REQUIRE_GPU=1` to make a missing adapter fail them instead; CI does this on Windows and Linux, so a skip there never passes silently.
+
+```sh
+VITRAL_REQUIRE_GPU=1 cargo test --workspace
+```
+
+The examples open real windows; check them by hand after changes to drawing or input:
+
+```sh
+cargo run -p vitral --example hello
+cargo run -p vitral --example counter
+```
 
 ## Conventions
 

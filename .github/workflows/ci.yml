@@ -41,11 +41,25 @@ jobs:
         with:
           cache-on-failure: true
 
+      # Lavapipe, a software Vulkan driver, so the GPU tests draw for real on Linux. Windows
+      # has the WARP software adapter built in. macOS runners may lack Metal; there the GPU
+      # tests print SKIPPED instead.
+      - name: Install a software GPU driver
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
+
       - name: Lint
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       - name: Run tests
-        run: cargo test --workspace --locked
+        shell: bash
+        run: |
+          # Where an adapter is guaranteed, a missing one fails the GPU tests instead of
+          # skipping them.
+          if [ "$RUNNER_OS" != "macOS" ]; then export VITRAL_REQUIRE_GPU=1; fi
+          cargo test --workspace --locked
 
   # The oldest Rust version the crates declare in `rust-version`.
   msrv:
@@ -56,10 +70,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install Rust 1.85
+      - name: Install Rust 1.89
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
-          toolchain: "1.85"
+          toolchain: "1.89"
 
       - name: Cache cargo dependencies and build output
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2

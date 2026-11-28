@@ -16,3 +16,25 @@ fn prelude_and_root_expose_the_core_types() {
         Err(vitral::ParseColorError)
     );
 }
+
+#[test]
+fn the_prelude_is_enough_to_describe_an_interface() {
+    let count = signal(1);
+    let doubled = memo(move || count.get() * 2);
+    let view = column((
+        text(move || format!("{}", doubled.get()))
+            .font_size(18.0)
+            .bold(),
+        row((empty().grow(1.0), "right")).justify(Justify::End),
+        container("card")
+            .padding(Edges::symmetric(8.0, 12.0))
+            .corner_radius(Corners::all(6.0))
+            .border(Border::new(1.0, Color::BLACK))
+            .width(Length::Px(120.0)),
+    ))
+    .align_items(Align::Start)
+    .gap(4.0);
+    let _: Element = view.into_element();
+    let _ = (WindowOptions::new("unused"), MouseButton::Left);
+    assert_eq!(doubled.get(), 2);
+}
