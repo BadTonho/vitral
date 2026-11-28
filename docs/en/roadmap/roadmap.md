@@ -9,27 +9,73 @@ Vitral is a general-purpose UI framework for Rust desktop applications of any ki
 | Platforms | Windows, Linux and macOS. Mobile and web are out of scope for now. |
 | Writing interfaces | Plain Rust with chained methods, such as `button("Save").on_click(...)`. An optional macro may come later as a convenience, never as a requirement. |
 | License | `MIT OR Apache-2.0`, at the user's option. |
-| Default look | Open. The goal is to offer three: Vitral's own design language, a look that follows each operating system, and an unstyled mode for applications that draw everything themselves. Decided in the last stage. |
+| Looks | Three kinds of theme over the same components: unstyled, Vitral's own theme (in three variants) and themes that follow each operating system's look. See [Themes](#themes). |
+| Default look | Vitral's own theme, adapted to the system's preferences, in its Balanced variant. |
 | Minimum Rust version | 1.89 (edition 2024), checked by CI. Raised from 1.85 in 0.0.2, because `cosmic-text` and `wgpu` need it. |
 | Releases | Early `0.0.x` versions on crates.io, so the names belong to the project. They are honest about the current state. |
 
 ## Architecture choices
 
 - **Retained element tree with reactive signals.** When a value changes, only the parts of the interface that read it update, which keeps large interfaces fast and small ones simple.
-- **Behavior separate from appearance.** Every component has two layers: behavior (state, events, focus and accessibility), which never draws anything, and a theme, which decides how the component looks. The three default looks above are themes over the same behavior, so choosing between them never means rewriting components.
+- **Behavior separate from appearance.** Every component has two layers: behavior (state, events, focus and accessibility), which never draws anything, and a theme, which decides how the component looks in each state (normal, hovered, pressed, focused, disabled). Every look below is a theme over the same behavior, so switching looks never means rewriting components.
 - **Async without a fixed runtime.** Background work reports results to the interface, and the application chooses the executor.
 - **Optional parts behind Cargo features,** such as webviews, SVG and the software renderer, so applications pay only for what they use.
 - **Foundations:** `taffy` (layout), `cosmic-text` (text), `wgpu` (GPU), `resvg` (SVG), `winit` (windows and input), `accesskit` (accessibility) and `wry` (webviews), plus a software renderer for machines without a usable GPU, such as virtual machines and remote desktops.
 
+## Themes
+
+Applications choose a look; nothing about a component's behavior changes with it.
+
+### Unstyled
+
+Components with full behavior, keyboard support and accessibility, but no appearance. The application draws every state itself. Meant for applications with their own visual identity, such as branded products, launchers, creative tools and game menus. This layer is the base every other theme builds on.
+
+### Vitral's own theme
+
+A designed theme with light, dark and high-contrast modes, in three variants the application picks from:
+
+| Variant | Character |
+| --- | --- |
+| **Neutral** | Clean and quiet. Opaque surfaces; fits any application without drawing attention to itself. |
+| **Balanced** (default) | A neutral, highly legible base, with translucency only on layers that float above the content: menus, popups, dialogs and toasts. |
+| **Glass** | Vitral's most distinctive look: translucent surfaces with blur, layering and depth, inspired by the name. Legibility comes first: text always sits on a surface with enough contrast. |
+
+Theme values are reactive, so an application can let its users switch variant or mode at run time, for example from a settings screen, without restarting.
+
+### System look
+
+Optional crates whose themes follow each operating system's design, drawn by Vitral rather than using the system's own widgets (mixing native controls with a GPU-drawn surface breaks layering, clipping and animation). Planned order:
+
+1. `vitral-theme-fluent`: Windows 11.
+2. `vitral-theme-macos`: macOS.
+3. `vitral-theme-adwaita` and `vitral-theme-breeze`: GNOME and KDE, since Linux has no single native look.
+
+They use the system's fonts and icons where they are installed, but never bundle assets whose license forbids it, such as Segoe UI, SF Pro or SF Symbols. Each theme is complete or not shipped, to avoid a look that is almost, but not quite, native.
+
+### System preferences
+
+Every theme can read what the user chose in the operating system: light or dark mode, accent color, default font and text scale, high contrast and "reduce motion". Vitral's own theme follows them by default, which gives much of the feel of a native application without imitating one.
+
+### Theme tokens
+
+All themes are built on the same tokens, so they can be mixed and adjusted:
+
+- **Colors by role**, not by hue: surface, raised surface, text, muted text, accent, accent text, border, focus ring, danger, warning and success.
+- **Shape and space:** corner radii, spacing steps, border widths.
+- **Typography:** families, sizes, weights and line heights for each text role.
+- **Depth and materials:** shadows for each elevation, and whether a surface is opaque or translucent with blur.
+- **Motion:** durations and easing curves, set to zero when the system asks to reduce motion.
+- **Component styles by state:** how each component looks when normal, hovered, pressed, focused or disabled.
+
 ## Stages
 
 1. **Core** (done in 0.0.2): application and window, element tree with signals, Flexbox/Grid layout, rectangles with rounded corners, borders and shadows, plain text, mouse input and a test harness that runs without a window. Ends with "hello world" and "counter" examples.
-2. **Interaction:** text editing with input methods (IME), focus and Tab navigation, keyboard shortcuts and actions, clipboard, scrolling, virtualized lists, and theme tokens (light, dark, high contrast).
-3. **Basic components,** each with behavior, theme and accessibility: button, checkbox, radio button, switch, slider, text and number fields, select, progress bar and image.
-4. **Layers and windows:** animations (transitions, springs and the system "reduce motion" setting), popups, menus, dialogs, toasts, multiple windows and file dialogs.
+2. **Interaction:** text editing with input methods (IME), focus and Tab navigation, keyboard shortcuts and actions, clipboard, scrolling, virtualized lists, the theme tokens above, and reading the system preferences (mode, accent color, font, contrast, reduced motion).
+3. **Basic components,** each with unstyled behavior, accessibility and Vitral's theme in its Neutral and Balanced variants: button, checkbox, radio button, switch, slider, text and number fields, select, progress bar and image. Translucent layers fall back to opaque until stage 4.
+4. **Layers and windows:** animations (transitions, springs and the system "reduce motion" setting), popups, menus, dialogs, toasts, multiple windows and file dialogs, and translucent surfaces with background blur, which complete the Balanced variant and enable the Glass variant.
 5. **Media:** images, SVG, a vector canvas, an application-owned `wgpu` surface (for games, CAD, video and 3D) and drag and drop.
 6. **Advanced components:** data grid, tree, tabs, split panes, an element inspector and the software renderer.
 7. **System integration:** webviews, system tray, notifications, and optional crates such as charts, date and color pickers, a code view and docking panels.
-8. **Default look:** settle the open decision above and ship the chosen themes.
+8. **System looks:** the system themes in the order above (Fluent, macOS, then Adwaita and Breeze), and a final polish of Vitral's own variants.
 
 Each stage adds tests for everything it delivers and examples from different kinds of applications.

@@ -9,27 +9,73 @@ O Vitral é um framework de UI de uso geral para aplicações desktop em Rust de
 | Plataformas | Windows, Linux e macOS. Celular e web ficam fora por enquanto. |
 | Como escrever interfaces | Rust puro com métodos encadeados, como `button("Salvar").on_click(...)`. Uma macro opcional pode vir depois como conveniência, nunca como exigência. |
 | Licença | `MIT OR Apache-2.0`, à escolha de quem usa. |
-| Visual padrão | Em aberto. A meta é oferecer três: a linguagem visual própria do Vitral, um visual que acompanha cada sistema operacional e um modo sem estilo para aplicações que desenham tudo por conta própria. Decidido no último estágio. |
+| Visuais | Três tipos de tema sobre os mesmos componentes: sem estilo, o tema próprio do Vitral (em três variantes) e temas que seguem o visual de cada sistema operacional. Veja [Temas](#temas). |
+| Visual padrão | O tema próprio do Vitral, adaptado às preferências do sistema, na variante Equilibrada. |
 | Versão mínima do Rust | 1.89 (edition 2024), conferida pela CI. Subiu de 1.85 na 0.0.2, porque o `cosmic-text` e o `wgpu` exigem. |
 | Versões | Versões `0.0.x` iniciais no crates.io, para que os nomes pertençam ao projeto. Elas são honestas sobre o estado atual. |
 
 ## Escolhas de arquitetura
 
 - **Árvore de elementos persistente com sinais reativos.** Quando um valor muda, só as partes da interface que o leem são atualizadas, o que mantém interfaces grandes rápidas e as pequenas simples.
-- **Comportamento separado da aparência.** Todo componente tem duas camadas: o comportamento (estado, eventos, foco e acessibilidade), que nunca desenha nada, e o tema, que decide a aparência. Os três visuais padrão acima são temas sobre o mesmo comportamento, então escolher entre eles nunca significa reescrever componentes.
+- **Comportamento separado da aparência.** Todo componente tem duas camadas: o comportamento (estado, eventos, foco e acessibilidade), que nunca desenha nada, e o tema, que decide a aparência em cada estado (normal, hover, pressionado, com foco, desabilitado). Todos os visuais abaixo são temas sobre o mesmo comportamento, então trocar de visual nunca significa reescrever componentes.
 - **Async sem runtime fixo.** O trabalho em segundo plano entrega os resultados à interface, e a aplicação escolhe o executor.
 - **Partes opcionais atrás de features do Cargo,** como webviews, SVG e o renderizador por software, para que as aplicações paguem só pelo que usam.
 - **Base:** `taffy` (layout), `cosmic-text` (texto), `wgpu` (GPU), `resvg` (SVG), `winit` (janelas e entrada), `accesskit` (acessibilidade) e `wry` (webviews), além de um renderizador por software para máquinas sem GPU utilizável, como máquinas virtuais e área de trabalho remota.
 
+## Temas
+
+A aplicação escolhe um visual; nada no comportamento dos componentes muda com ele.
+
+### Sem estilo
+
+Componentes com comportamento completo, suporte a teclado e acessibilidade, mas sem aparência. A aplicação desenha cada estado por conta própria. Feito para aplicações com identidade visual própria, como produtos com marca forte, launchers, ferramentas criativas e menus de jogos. Esta camada é a base sobre a qual todos os outros temas são construídos.
+
+### Tema próprio do Vitral
+
+Um tema desenhado, com modos claro, escuro e alto contraste, em três variantes que a aplicação escolhe:
+
+| Variante | Característica |
+| --- | --- |
+| **Neutra** | Limpa e discreta. Superfícies opacas; combina com qualquer aplicação sem chamar atenção para si. |
+| **Equilibrada** (padrão) | Uma base neutra e muito legível, com translucidez só nas camadas que flutuam sobre o conteúdo: menus, popups, diálogos e toasts. |
+| **Vidro** | O visual mais marcante do Vitral: superfícies translúcidas com desfoque, camadas e profundidade, inspiradas no nome. A legibilidade vem primeiro: o texto sempre fica sobre uma superfície com contraste suficiente. |
+
+Os valores do tema são reativos, então uma aplicação pode deixar seus usuários trocarem de variante ou de modo em tempo real, por exemplo numa tela de configurações, sem reiniciar.
+
+### Visual do sistema
+
+Crates opcionais com temas que seguem o design de cada sistema operacional, desenhados pelo Vitral em vez de usar os widgets do próprio sistema (misturar controles nativos com uma superfície desenhada na GPU quebra a sobreposição, o recorte e as animações). Ordem planejada:
+
+1. `vitral-theme-fluent`: Windows 11.
+2. `vitral-theme-macos`: macOS.
+3. `vitral-theme-adwaita` e `vitral-theme-breeze`: GNOME e KDE, já que o Linux não tem um visual nativo único.
+
+Eles usam as fontes e os ícones do sistema quando estão instalados, mas nunca distribuem recursos cuja licença proíbe isso, como Segoe UI, SF Pro ou SF Symbols. Cada tema sai completo ou não sai, para evitar um visual que é quase, mas não exatamente, nativo.
+
+### Preferências do sistema
+
+Todo tema pode ler o que o usuário escolheu no sistema operacional: modo claro ou escuro, cor de destaque, fonte padrão e escala de texto, alto contraste e "reduzir movimento". O tema próprio do Vitral as segue por padrão, o que dá boa parte da sensação de uma aplicação nativa sem imitar nenhuma.
+
+### Tokens de tema
+
+Todos os temas são construídos sobre os mesmos tokens, então podem ser combinados e ajustados:
+
+- **Cores por função**, não por tom: superfície, superfície elevada, texto, texto secundário, destaque, texto sobre destaque, borda, anel de foco, perigo, aviso e sucesso.
+- **Forma e espaço:** raios dos cantos, passos de espaçamento, larguras de borda.
+- **Tipografia:** famílias, tamanhos, pesos e alturas de linha para cada função de texto.
+- **Profundidade e materiais:** sombras para cada elevação, e se uma superfície é opaca ou translúcida com desfoque.
+- **Movimento:** durações e curvas de easing, zeradas quando o sistema pede para reduzir o movimento.
+- **Estilos de componente por estado:** como cada componente fica normal, em hover, pressionado, com foco ou desabilitado.
+
 ## Estágios
 
 1. **Núcleo** (concluído na 0.0.2): aplicação e janela, árvore de elementos com sinais, layout Flexbox/Grid, retângulos com cantos arredondados, bordas e sombras, texto simples, entrada de mouse e um harness de testes que roda sem janela. Termina com os exemplos "olá mundo" e "contador".
-2. **Interação:** edição de texto com métodos de entrada (IME), foco e navegação por Tab, atalhos de teclado e ações, área de transferência, rolagem, listas virtualizadas e tokens de tema (claro, escuro, alto contraste).
-3. **Componentes básicos,** cada um com comportamento, tema e acessibilidade: botão, checkbox, radio, switch, slider, campos de texto e número, select, barra de progresso e imagem.
-4. **Camadas e janelas:** animações (transições, molas e a opção "reduzir movimento" do sistema), popups, menus, diálogos, toasts, várias janelas e diálogos de arquivo.
+2. **Interação:** edição de texto com métodos de entrada (IME), foco e navegação por Tab, atalhos de teclado e ações, área de transferência, rolagem, listas virtualizadas, os tokens de tema acima e a leitura das preferências do sistema (modo, cor de destaque, fonte, contraste, movimento reduzido).
+3. **Componentes básicos,** cada um com comportamento sem estilo, acessibilidade e o tema do Vitral nas variantes Neutra e Equilibrada: botão, checkbox, radio, switch, slider, campos de texto e número, select, barra de progresso e imagem. As camadas translúcidas ficam opacas até o estágio 4.
+4. **Camadas e janelas:** animações (transições, molas e a opção "reduzir movimento" do sistema), popups, menus, diálogos, toasts, várias janelas e diálogos de arquivo, além de superfícies translúcidas com desfoque do fundo, que completam a variante Equilibrada e habilitam a variante Vidro.
 5. **Mídia:** imagens, SVG, um canvas vetorial, uma superfície `wgpu` da própria aplicação (para jogos, CAD, vídeo e 3D) e arrastar e soltar.
 6. **Componentes avançados:** data grid, árvore, abas, painéis divididos, um inspetor de elementos e o renderizador por software.
 7. **Integração com o sistema:** webviews, bandeja do sistema, notificações e crates opcionais como gráficos, seletores de data e cor, uma visão de código e painéis acopláveis.
-8. **Visual padrão:** resolver a decisão em aberto acima e entregar os temas escolhidos.
+8. **Visuais do sistema:** os temas de sistema na ordem acima (Fluent, macOS, depois Adwaita e Breeze), e um acabamento final das variantes próprias do Vitral.
 
 Cada estágio adiciona testes para tudo o que entrega e exemplos de tipos diferentes de aplicação.
