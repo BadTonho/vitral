@@ -144,8 +144,10 @@ fn text_paints_glyph_pixels_in_its_color() {
     };
     let painted: Vec<[u8; 4]> = image
         .pixels
-        .chunks_exact(4)
-        .map(|pixel| [pixel[0], pixel[1], pixel[2], pixel[3]])
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .copied()
         .filter(|pixel| *pixel != [255, 255, 255, 255])
         .collect();
     assert!(painted.len() > 50, "glyphs cover pixels: {}", painted.len());

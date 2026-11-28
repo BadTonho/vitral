@@ -56,9 +56,13 @@ impl GlyphImage {
             SwashContent::Color if data.len() == pixels * 4 => GlyphContent::Color(data.to_vec()),
             // Subpixel masks hold one coverage value per color channel; green is the closest
             // single value to the glyph's overall coverage.
-            SwashContent::SubpixelMask if data.len() == pixels * 4 => {
-                GlyphContent::Mask(data.chunks_exact(4).map(|pixel| pixel[1]).collect())
-            }
+            SwashContent::SubpixelMask if data.len() == pixels * 4 => GlyphContent::Mask(
+                data.as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|pixel| pixel[1])
+                    .collect(),
+            ),
             _ => return None,
         };
         Some(Self {
