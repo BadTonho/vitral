@@ -11,7 +11,7 @@ Vitral has not published a release yet. Until it does, security fixes go to the 
 **Do not open a public issue for a security problem.** Report it privately instead:
 
 1. Go to the [Security tab](https://github.com/BadTonho/vitral/security/advisories/new) of the repository and choose **Report a vulnerability**.
-2. Describe the problem, the commit or version, the operating system (Windows or Linux) and the steps to reproduce it.
+2. Describe the problem, the commit or version, the operating system (Windows, Linux or macOS) and the steps to reproduce it.
 3. Do not include real credentials, tokens or private files in the report. Redact them first.
 
 You can expect an acknowledgement within a few days and updates as the fix progresses. Once a fix is available, the advisory is published and you are credited, unless you prefer to stay anonymous.

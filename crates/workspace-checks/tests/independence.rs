@@ -1,11 +1,9 @@
+use serde_json::Value;
 use std::process::Command;
-use vitral_workspace_checks::{find_violations, workspace_root};
+use vitral_workspace_checks::{find_license_problems, find_violations, workspace_root};
 
-/// Runs `cargo metadata` on the real framework workspace and fails on any dependency that
-/// would break when the framework moves to its own repository.
-#[test]
-fn vitral_workspace_is_self_contained() {
-    let root = workspace_root();
+/// `cargo metadata` for the real workspace.
+fn workspace_metadata() -> Value {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let output = Command::new(cargo)
         .args([
@@ -15,7 +13,7 @@ fn vitral_workspace_is_self_contained() {
             "--no-deps",
             "--manifest-path",
         ])
-        .arg(root.join("Cargo.toml"))
+        .arg(workspace_root().join("Cargo.toml"))
         .output()
         .expect("cargo metadata runs");
     assert!(
@@ -23,16 +21,28 @@ fn vitral_workspace_is_self_contained() {
         "cargo metadata failed: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let metadata: serde_json::Value =
+    let metadata: Value =
         serde_json::from_slice(&output.stdout).expect("cargo metadata prints JSON");
-
     let members = metadata["packages"].as_array().expect("packages list");
     assert!(
         members
             .iter()
             .any(|package| package["name"] == "vitral-core"),
-        "the metadata describes the framework workspace"
+        "the metadata describes the Vitral workspace"
     );
-    let violations = find_violations(&metadata, &root);
+    metadata
+}
+
+/// Fails on any dependency that would break when the repository is cloned on its own.
+#[test]
+fn vitral_workspace_is_self_contained() {
+    let violations = find_violations(&workspace_metadata(), &workspace_root());
     assert!(violations.is_empty(), "{violations:#?}");
+}
+
+/// Fails when a published crate would ship without the license texts, or with outdated ones.
+#[test]
+fn published_crates_ship_the_license_files() {
+    let problems = find_license_problems(&workspace_metadata(), &workspace_root());
+    assert!(problems.is_empty(), "{problems:#?}");
 }

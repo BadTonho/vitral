@@ -30,6 +30,6 @@ Vitral is a general-purpose framework for every kind of desktop application, fro
 
 The framework is developed alongside an application but must work without it:
 
-- No crate may depend on code outside the framework folder or on an application crate. `vitral-workspace-checks` runs `cargo metadata` on the workspace during `cargo test --workspace` and lists every dependency that breaks this rule.
+- No crate may depend on code outside this repository, and applications built with the framework are never its dependencies. `vitral-workspace-checks` runs `cargo metadata` on the workspace during `cargo test --workspace` and lists every `path` dependency that leaves the repository.
 - The framework does not write logs. It returns errors and lets the application record them.
 - User-facing text comes from the application, so the framework has no translations of its own.
