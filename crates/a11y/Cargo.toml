@@ -1,7 +1,16 @@
 [package]
 name = "vitral-a11y"
+description = "Screen reader support through AccessKit for the Vitral UI framework."
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+# Not published until it has code.
+publish = false
 
 [dependencies]
