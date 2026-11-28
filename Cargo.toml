@@ -1,0 +1,10 @@
+# Self-contained workspace: nothing here may depend on code outside this folder, so the folder
+# can move to its own repository unchanged. `vitral-workspace-checks` enforces this.
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"

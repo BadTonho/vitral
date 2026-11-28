@@ -1,0 +1,10 @@
+//! Core types shared by every layer of the framework.
+//!
+//! This crate has no dependencies and knows nothing about windows, the GPU or any
+//! application built with the framework.
+
+mod color;
+mod geometry;
+
+pub use color::{Color, ParseColorError};
+pub use geometry::{Edges, Point, Rect, Size};
