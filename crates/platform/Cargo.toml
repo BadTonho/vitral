@@ -6,11 +6,14 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 readme.workspace = true
 keywords.workspace = true
 categories.workspace = true
-# Not published until it has code.
-publish = false
 
 [dependencies]
+vitral-core.workspace = true
+vitral-reactive.workspace = true
+vitral-render.workspace = true
+vitral-text.workspace = true
+vitral-view.workspace = true
+winit.workspace = true

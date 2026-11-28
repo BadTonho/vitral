@@ -1,0 +1,19 @@
+[package]
+name = "vitral-view"
+description = "Element tree, declarative builders and pointer events for the Vitral UI framework."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+slotmap.workspace = true
+vitral-core.workspace = true
+vitral-layout.workspace = true
+vitral-reactive.workspace = true
+vitral-render.workspace = true
+vitral-text.workspace = true

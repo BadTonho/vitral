@@ -10,7 +10,7 @@ Vitral is a general-purpose UI framework for Rust desktop applications of any ki
 | Writing interfaces | Plain Rust with chained methods, such as `button("Save").on_click(...)`. An optional macro may come later as a convenience, never as a requirement. |
 | License | `MIT OR Apache-2.0`, at the user's option. |
 | Default look | Open. The goal is to offer three: Vitral's own design language, a look that follows each operating system, and an unstyled mode for applications that draw everything themselves. Decided in the last stage. |
-| Minimum Rust version | 1.85 (edition 2024), checked by CI. |
+| Minimum Rust version | 1.89 (edition 2024), checked by CI. Raised from 1.85 in 0.0.2, because `cosmic-text` and `wgpu` need it. |
 | Releases | Early `0.0.x` versions on crates.io, so the names belong to the project. They are honest about the current state. |
 
 ## Architecture choices
@@ -23,7 +23,7 @@ Vitral is a general-purpose UI framework for Rust desktop applications of any ki
 
 ## Stages
 
-1. **Core:** application and window, element tree with signals, Flexbox/Grid layout, rectangles with rounded corners, borders and shadows, plain text, mouse input and a test harness that runs without a window. Ends with "hello world" and "counter" examples.
+1. **Core** (done in 0.0.2): application and window, element tree with signals, Flexbox/Grid layout, rectangles with rounded corners, borders and shadows, plain text, mouse input and a test harness that runs without a window. Ends with "hello world" and "counter" examples.
 2. **Interaction:** text editing with input methods (IME), focus and Tab navigation, keyboard shortcuts and actions, clipboard, scrolling, virtualized lists, and theme tokens (light, dark, high contrast).
 3. **Basic components,** each with behavior, theme and accessibility: button, checkbox, radio button, switch, slider, text and number fields, select, progress bar and image.
 4. **Layers and windows:** animations (transitions, springs and the system "reduce motion" setting), popups, menus, dialogs, toasts, multiple windows and file dialogs.

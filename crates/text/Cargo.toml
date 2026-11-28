@@ -1,0 +1,15 @@
+[package]
+name = "vitral-text"
+description = "Text shaping, measuring and glyph rasterization for the Vitral UI framework."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+cosmic-text.workspace = true
+vitral-core.workspace = true
