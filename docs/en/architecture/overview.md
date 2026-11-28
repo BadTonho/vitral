@@ -22,6 +22,10 @@ Every crate may depend on `vitral-core`. Higher layers depend on lower ones only
 - `Rect::intersect` returns `None` when rectangles only touch. `Rect::inset` shrinks a rectangle by padding or border widths without producing a negative size.
 - `Color` stores straight (not premultiplied) alpha with channels between 0.0 and 1.0. It parses `#rgb`, `#rgba`, `#rrggbb` and `#rrggbbaa`, and `lerp` mixes two colors for transitions.
 
+## Scope
+
+Vitral is a general-purpose framework for every kind of desktop application, from a small settings window to a media editor, a dashboard or a developer tool. The core crates hold only building blocks that any interface needs. Widgets that only make sense for one kind of application go in optional crates built on the public API, so applications that do not need them never pay for them.
+
 ## Independence
 
 The framework is developed alongside an application but must work without it:

@@ -22,6 +22,10 @@ Toda crate pode depender de `vitral-core`. Camadas superiores dependem das infer
 - `Rect::intersect` retorna `None` quando os retângulos apenas se tocam. `Rect::inset` encolhe um retângulo pelo padding ou pela largura da borda sem gerar tamanho negativo.
 - `Color` guarda alfa direto (não pré-multiplicado), com canais entre 0.0 e 1.0. Aceita `#rgb`, `#rgba`, `#rrggbb` e `#rrggbbaa`, e `lerp` mistura duas cores para transições.
 
+## Escopo
+
+O Vitral é um framework de uso geral para todo tipo de aplicação desktop, de uma pequena janela de configurações a um editor de mídia, um dashboard ou uma ferramenta de desenvolvimento. As crates principais têm apenas os blocos de construção que qualquer interface precisa. Componentes que só fazem sentido para um tipo de aplicação ficam em crates opcionais construídas sobre a API pública, para que as aplicações que não precisam deles nunca paguem por eles.
+
 ## Independência
 
 O framework é desenvolvido junto com uma aplicação, mas precisa funcionar sem ela:

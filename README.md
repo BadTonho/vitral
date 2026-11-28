@@ -1,13 +1,14 @@
 # Vitral
 
-Vitral is a GPU-accelerated UI framework for Rust, built for dense desktop applications such as code editors: split panes, long virtualized lists, large amounts of text, menus, overlays and smooth animations.
+Vitral is a general-purpose, GPU-accelerated UI framework for Rust desktop applications of any kind: productivity tools, media and creative apps, dashboards, business software, launchers, settings panels and developer tools. Simple windows and complex, data-heavy interfaces use the same building blocks.
 
 Goals:
 
+- **General purpose:** no API is shaped around one kind of application. Building blocks such as layout, text, lists, menus, overlays and animations fit any interface, and specialized widgets go in optional crates.
 - **One portable backend:** drawing goes through `wgpu` on Windows and Linux.
 - **Accessibility from the start:** the element tree is exposed to screen readers through `accesskit`.
 - **Embedded webviews** as part of the framework, not an afterthought.
-- **No ties to any application.** The framework is developed alongside a code editor, but never depends on it.
+- **Fast with large interfaces:** long virtualized lists, large amounts of text and many panes stay smooth, without slowing down small apps.
 
 > Status: early skeleton. Only `vitral-core` (geometry and colors) has code so far.
 
