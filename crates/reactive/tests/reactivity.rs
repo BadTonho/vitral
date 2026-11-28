@@ -227,3 +227,45 @@ fn reading_a_disposed_signal_panics_with_a_clear_message() {
     scope.dispose();
     value.get();
 }
+
+#[test]
+fn context_is_found_in_nested_scopes_and_effects() {
+    use vitral_reactive::{provide_context, use_context};
+    let outer = Scope::new();
+    let (seen, writer) = log();
+    outer.run(|| {
+        provide_context(String::from("outer"));
+        provide_context(7_u32);
+        let inner = Scope::new();
+        inner.run(|| {
+            provide_context(String::from("inner"));
+            effect(move || {
+                let text: Option<String> = use_context();
+                let number: Option<u32> = use_context();
+                writer.borrow_mut().push((text, number));
+            });
+        });
+        assert_eq!(use_context::<String>().as_deref(), Some("outer"));
+    });
+    assert_eq!(*seen.borrow(), [(Some(String::from("inner")), Some(7))]);
+    assert_eq!(use_context::<String>(), None);
+    outer.dispose();
+}
+
+#[test]
+fn context_is_replaced_in_the_same_scope_and_gone_after_dispose() {
+    use vitral_reactive::{current_scope, provide_context, use_context};
+    let scope = Scope::new();
+    scope.run(|| {
+        provide_context(1_i32);
+        provide_context(2_i32);
+        assert_eq!(use_context::<i32>(), Some(2));
+        assert_eq!(current_scope(), Some(scope));
+    });
+    // Outside any scope nothing is provided and nothing is found.
+    provide_context(3_i32);
+    assert_eq!(use_context::<i32>(), None);
+    assert_eq!(current_scope(), None);
+    scope.dispose();
+    assert_eq!(scope.run(use_context::<i32>), None);
+}

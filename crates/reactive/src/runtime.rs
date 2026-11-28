@@ -4,7 +4,13 @@
 //! are taken out first and called after the borrow ends, so they may freely use signals.
 
 use slotmap::{SlotMap, new_key_type};
-use std::{any::Any, cell::RefCell, collections::VecDeque, fmt, rc::Rc};
+use std::{
+    any::{Any, TypeId},
+    cell::RefCell,
+    collections::VecDeque,
+    fmt,
+    rc::Rc,
+};
 
 new_key_type! {
     pub(crate) struct SignalId;
@@ -37,6 +43,8 @@ struct ScopeSlot {
     effects: Vec<EffectId>,
     children: Vec<ScopeId>,
     cleanups: Vec<Box<dyn FnOnce()>>,
+    /// Values provided to this scope and everything created inside it.
+    contexts: Vec<(TypeId, Rc<dyn Any>)>,
 }
 
 #[derive(Default)]
@@ -411,6 +419,51 @@ pub fn on_cleanup(cleanup: impl FnOnce() + 'static) {
     });
 }
 
+// ---- context --------------------------------------------------------------------------------
+
+/// Makes `value` available to [`use_context`] in the running scope and everything created
+/// inside it, such as child scopes and effects. A value of the same type provided again in
+/// the same scope replaces the earlier one; one provided in a nested scope shadows it there.
+///
+/// Outside any scope the value is dropped, since nothing could read it.
+pub fn provide_context<T: Clone + 'static>(value: T) {
+    with_runtime(|runtime| {
+        let Some(scope) = runtime
+            .owner
+            .and_then(|owner| runtime.scopes.get_mut(owner))
+        else {
+            return;
+        };
+        let id = TypeId::of::<T>();
+        scope.contexts.retain(|(existing, _)| *existing != id);
+        scope.contexts.push((id, Rc::new(value)));
+    });
+}
+
+/// The value of type `T` provided by the running scope or the nearest scope around it.
+pub fn use_context<T: Clone + 'static>() -> Option<T> {
+    let found = with_runtime(|runtime| {
+        let id = TypeId::of::<T>();
+        let mut current = runtime.owner;
+        while let Some(scope_id) = current {
+            let scope = runtime.scopes.get(scope_id)?;
+            if let Some((_, value)) = scope.contexts.iter().find(|(existing, _)| *existing == id) {
+                return Some(value.clone());
+            }
+            current = scope.parent;
+        }
+        None
+    })?;
+    // The value is cloned after the runtime borrow ends, so `T::clone` may use signals.
+    found.downcast_ref::<T>().cloned()
+}
+
+/// The scope that is running, if any. Useful to run code later, such as in an event handler,
+/// with the same owner and context as the code that created it.
+pub fn current_scope() -> Option<Scope> {
+    with_runtime(|runtime| runtime.owner.map(Scope))
+}
+
 fn run_all(cleanups: Vec<Box<dyn FnOnce()>>) {
     for cleanup in cleanups {
         cleanup();
@@ -432,6 +485,11 @@ impl Runtime {
         let effects = std::mem::take(&mut scope.effects);
         let signals = std::mem::take(&mut scope.signals);
         let mut cleanups = std::mem::take(&mut scope.cleanups);
+        let contexts = std::mem::take(&mut scope.contexts);
+        if !contexts.is_empty() {
+            // Dropped after the runtime borrow ends, in case a value's `Drop` uses signals.
+            cleanups.push(Box::new(move || drop(contexts)));
+        }
         for child in children {
             cleanups.extend(self.remove_scope_inner(child));
         }

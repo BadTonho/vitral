@@ -1,7 +1,7 @@
 //! The layout tree and its translation to `taffy`.
 
 use crate::style::{
-    Align, Direction, Display, Inset, Justify, LayoutStyle, Length, Position, Track,
+    Align, Direction, Display, Inset, Justify, LayoutStyle, Length, Overflow, Position, Track,
 };
 use std::{collections::HashMap, hash::Hash};
 use taffy::{
@@ -33,6 +33,12 @@ pub struct LayoutTree<Id: Copy + Eq + Hash> {
     taffy: TaffyTree<NodeData<Id>>,
     nodes: HashMap<Id, NodeId>,
     rects: HashMap<Id, Rect>,
+    /// How far each scrolled node's content is moved up and left.
+    offsets: HashMap<Id, Point>,
+    /// The largest offset each scroll container accepts, from the last layout.
+    ranges: HashMap<Id, Size>,
+    /// The root of the last layout, so rectangles can be recomputed after scrolling.
+    last_root: Option<NodeId>,
 }
 
 impl<Id: Copy + Eq + Hash> Default for LayoutTree<Id> {
@@ -47,6 +53,9 @@ impl<Id: Copy + Eq + Hash> LayoutTree<Id> {
             taffy: TaffyTree::new(),
             nodes: HashMap::new(),
             rects: HashMap::new(),
+            offsets: HashMap::new(),
+            ranges: HashMap::new(),
+            last_root: None,
         }
     }
 
@@ -87,6 +96,8 @@ impl<Id: Copy + Eq + Hash> LayoutTree<Id> {
             let _ = self.taffy.remove(node);
         }
         self.rects.remove(&id);
+        self.offsets.remove(&id);
+        self.ranges.remove(&id);
     }
 
     /// Tells the layout that a measured node's content changed, so it is measured again.
@@ -145,15 +156,65 @@ impl<Id: Copy + Eq + Hash> LayoutTree<Id> {
                 })
             },
         );
-        self.rects.clear();
-        if result.is_ok() {
-            self.collect_rects(root_node, Point::default());
-        }
+        self.last_root = result.is_ok().then_some(root_node);
+        self.refresh_rects();
     }
 
-    /// The node's rectangle from the last [`LayoutTree::compute`], relative to the root.
+    /// The node's rectangle from the last [`LayoutTree::compute`], relative to the root and
+    /// moved by the scroll offsets of the nodes around it.
     pub fn rect(&self, id: Id) -> Option<Rect> {
         self.rects.get(&id).copied()
+    }
+
+    /// How far a node's content can scroll on each axis, from the last layout: zero when it
+    /// fits, or when the node's overflow on that axis is not [`Overflow::Scroll`].
+    pub fn scroll_range(&self, id: Id) -> Size {
+        self.ranges.get(&id).copied().unwrap_or_default()
+    }
+
+    /// The node's scroll offset, as last set and limited to its range.
+    pub fn scroll_offset(&self, id: Id) -> Point {
+        self.offsets.get(&id).copied().unwrap_or_default()
+    }
+
+    /// Moves the content of a scroll container `offset.x` pixels left and `offset.y` pixels
+    /// up. The offset is limited to the node's [`LayoutTree::scroll_range`], and the
+    /// rectangles of its descendants are updated at once, without a new layout. Returns the
+    /// offset applied.
+    pub fn set_scroll_offset(&mut self, id: Id, offset: Point) -> Point {
+        let applied = clamp_offset(offset, self.scroll_range(id));
+        if self.scroll_offset(id) != applied {
+            if applied == Point::default() {
+                self.offsets.remove(&id);
+            } else {
+                self.offsets.insert(id, applied);
+            }
+            self.refresh_rects();
+        }
+        applied
+    }
+
+    /// Sets several scroll offsets at once, recomputing the rectangles only once. Each offset
+    /// is limited to its node's range; read the result with [`LayoutTree::scroll_offset`].
+    pub fn set_scroll_offsets(&mut self, offsets: &[(Id, Point)]) {
+        for &(id, offset) in offsets {
+            let applied = clamp_offset(offset, self.scroll_range(id));
+            if applied == Point::default() {
+                self.offsets.remove(&id);
+            } else {
+                self.offsets.insert(id, applied);
+            }
+        }
+        self.refresh_rects();
+    }
+
+    /// Recomputes every rectangle from the last layout and the current scroll offsets.
+    fn refresh_rects(&mut self) {
+        self.rects.clear();
+        self.ranges.clear();
+        if let Some(root) = self.last_root {
+            self.collect_rects(root, Point::default());
+        }
     }
 
     fn collect_rects(&mut self, node: NodeId, parent_origin: Point) {
@@ -162,13 +223,57 @@ impl<Id: Copy + Eq + Hash> LayoutTree<Id> {
         };
         let origin = parent_origin + Point::new(layout.location.x, layout.location.y);
         let rect = Rect::new(origin.x, origin.y, layout.size.width, layout.size.height);
-        if let Some(data) = self.taffy.get_node_context(node) {
+        let available = Size::new(layout.scroll_width(), layout.scroll_height());
+        let mut content_origin = origin;
+        if let Some(data) = self.taffy.get_node_context(node).copied() {
             self.rects.insert(data.id, rect);
+            let (scroll_x, scroll_y) = self.taffy.style(node).map_or((false, false), |style| {
+                (
+                    style.overflow.x == taffy::Overflow::Scroll,
+                    style.overflow.y == taffy::Overflow::Scroll,
+                )
+            });
+            let range = Size::new(
+                if scroll_x { available.width } else { 0.0 },
+                if scroll_y { available.height } else { 0.0 },
+            );
+            if range != Size::default() {
+                self.ranges.insert(data.id, range);
+            }
+            // When the content shrank, the offset is brought back within the new range.
+            if let Some(offset) = self.offsets.get(&data.id).copied() {
+                let clamped = clamp_offset(offset, range);
+                if clamped == Point::default() {
+                    self.offsets.remove(&data.id);
+                } else {
+                    self.offsets.insert(data.id, clamped);
+                }
+                content_origin = Point::new(origin.x - clamped.x, origin.y - clamped.y);
+            }
         }
         let children = self.taffy.children(node).unwrap_or_default();
         for child in children {
-            self.collect_rects(child, origin);
+            self.collect_rects(child, content_origin);
         }
+    }
+}
+
+fn clamp_offset(offset: Point, range: Size) -> Point {
+    let axis = |value: f32, max: f32| {
+        if value.is_finite() {
+            value.clamp(0.0, max)
+        } else {
+            0.0
+        }
+    };
+    Point::new(axis(offset.x, range.width), axis(offset.y, range.height))
+}
+
+fn overflow(overflow: Overflow) -> taffy::Overflow {
+    match overflow {
+        Overflow::Visible => taffy::Overflow::Visible,
+        Overflow::Clip => taffy::Overflow::Clip,
+        Overflow::Scroll => taffy::Overflow::Scroll,
     }
 }
 
@@ -303,6 +408,12 @@ fn to_taffy(style: &LayoutStyle) -> taffy::Style {
         grid_template_columns: style.grid_columns.iter().copied().map(track).collect(),
         grid_template_rows: style.grid_rows.iter().copied().map(track).collect(),
         border: taffy::Rect::zero(),
+        overflow: taffy::Point {
+            x: overflow(style.overflow_x),
+            y: overflow(style.overflow_y),
+        },
+        // Scrollbars are drawn over the content, so they take no space.
+        scrollbar_width: 0.0,
         ..taffy::Style::default()
     }
 }

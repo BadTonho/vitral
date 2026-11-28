@@ -3,7 +3,7 @@ use vitral_core::{Border, Color, Point, Shadow, Size};
 use vitral_reactive::signal;
 use vitral_render::Primitive;
 use vitral_text::TextSystem;
-use vitral_view::{MouseButton, View, ViewTree, column, container, empty, row, text};
+use vitral_view::{MouseButton, TreeOptions, View, ViewTree, column, container, empty, row, text};
 
 const WINDOW: Size = Size {
     width: 400.0,
@@ -13,6 +13,15 @@ const WINDOW: Size = Size {
 fn text_system() -> TextSystem {
     let inter = include_bytes!("../../../testdata/fonts/Inter-Regular.ttf");
     TextSystem::with_fonts([inter.to_vec()])
+}
+
+/// A tree that measures text with the test font, so results match on every machine.
+fn build<V: View>(view: impl FnOnce() -> V) -> ViewTree {
+    let options = TreeOptions {
+        text: Some(Rc::new(RefCell::new(text_system()))),
+        ..TreeOptions::default()
+    };
+    ViewTree::with_options(options, view)
 }
 
 fn center_of(tree: &ViewTree, content: &str) -> Point {
@@ -34,9 +43,8 @@ fn click(tree: &ViewTree, at: Point) {
 
 #[test]
 fn texts_are_laid_out_in_order() {
-    let mut fonts = text_system();
-    let tree = ViewTree::new(|| column(("First", text("Second"))).gap(10.0).padding(20.0));
-    tree.layout(WINDOW, &mut fonts);
+    let tree = build(|| column(("First", text("Second"))).gap(10.0).padding(20.0));
+    tree.layout(WINDOW);
     let texts = tree.texts();
     assert_eq!(texts.len(), 2);
     assert_eq!(texts[0].text, "First");
@@ -46,16 +54,15 @@ fn texts_are_laid_out_in_order() {
 
 #[test]
 fn reactive_text_updates_the_layout() {
-    let mut fonts = text_system();
     let label = signal(String::from("Hi"));
-    let tree = ViewTree::new(move || row(text(move || label.get())));
-    tree.frame(WINDOW, &mut fonts);
+    let tree = build(move || row(text(move || label.get())));
+    tree.frame(WINDOW);
     assert!(!tree.needs_frame());
     let narrow = tree.texts()[0].rect.size.width;
 
     label.set(String::from("Hello there, a longer label"));
     assert!(tree.needs_frame());
-    tree.frame(WINDOW, &mut fonts);
+    tree.frame(WINDOW);
     let texts = tree.texts();
     assert_eq!(texts[0].text, "Hello there, a longer label");
     assert!(texts[0].rect.size.width > narrow * 3.0);
@@ -63,28 +70,26 @@ fn reactive_text_updates_the_layout() {
 
 #[test]
 fn a_click_handler_can_change_signals_the_tree_depends_on() {
-    let mut fonts = text_system();
-    let tree = ViewTree::new(|| {
+    let tree = build(|| {
         let count = signal(0);
         column((
             text(move || format!("Clicks: {}", count.get())),
             container("Add").on_click(move |_| count.update(|count| *count += 1)),
         ))
     });
-    tree.layout(WINDOW, &mut fonts);
+    tree.layout(WINDOW);
     let button = center_of(&tree, "Add");
     click(&tree, button);
     click(&tree, button);
-    tree.layout(WINDOW, &mut fonts);
+    tree.layout(WINDOW);
     assert_eq!(tree.texts()[0].text, "Clicks: 2");
 }
 
 #[test]
 fn the_nearest_click_handler_wins_and_receives_local_coordinates() {
-    let mut fonts = text_system();
     let log = Rc::new(RefCell::new(Vec::new()));
     let (outer_log, inner_log) = (log.clone(), log.clone());
-    let tree = ViewTree::new(move || {
+    let tree = build(move || {
         container((
             container("inner")
                 .padding(5.0)
@@ -94,7 +99,7 @@ fn the_nearest_click_handler_wins_and_receives_local_coordinates() {
         .padding(30.0)
         .on_click(move |event| outer_log.borrow_mut().push(("outer", event.local)))
     });
-    tree.layout(WINDOW, &mut fonts);
+    tree.layout(WINDOW);
     click(&tree, center_of(&tree, "inner"));
     click(&tree, center_of(&tree, "outer only"));
     // Below all content: only the window root, which has no handler.
@@ -110,16 +115,15 @@ fn the_nearest_click_handler_wins_and_receives_local_coordinates() {
 
 #[test]
 fn a_click_needs_press_and_release_on_the_same_element_with_the_same_button() {
-    let mut fonts = text_system();
     let clicks = Rc::new(RefCell::new(0));
     let counter = clicks.clone();
-    let tree = ViewTree::new(move || {
+    let tree = build(move || {
         column((
             container("Button").on_click(move |_| *counter.borrow_mut() += 1),
             text("Elsewhere"),
         ))
     });
-    tree.layout(WINDOW, &mut fonts);
+    tree.layout(WINDOW);
     let (button, elsewhere) = (center_of(&tree, "Button"), center_of(&tree, "Elsewhere"));
     tree.pointer_pressed(button, MouseButton::Left);
     tree.pointer_released(elsewhere, MouseButton::Left);
@@ -135,10 +139,9 @@ fn a_click_needs_press_and_release_on_the_same_element_with_the_same_button() {
 
 #[test]
 fn hover_enters_and_leaves_in_order() {
-    let mut fonts = text_system();
     let log = Rc::new(RefCell::new(Vec::new()));
     let (a, b, c, d) = (log.clone(), log.clone(), log.clone(), log.clone());
-    let tree = ViewTree::new(move || {
+    let tree = build(move || {
         column((
             container("Card")
                 .padding(10.0)
@@ -149,7 +152,7 @@ fn hover_enters_and_leaves_in_order() {
                 .on_pointer_leave(move |_| d.borrow_mut().push("leave other")),
         ))
     });
-    tree.layout(WINDOW, &mut fonts);
+    tree.layout(WINDOW);
     let (card, other) = (center_of(&tree, "Card"), center_of(&tree, "Other"));
     tree.pointer_moved(card);
     tree.pointer_moved(Point::new(card.x + 1.0, card.y));
@@ -166,16 +169,14 @@ fn hover_enters_and_leaves_in_order() {
 
 #[test]
 fn hidden_elements_take_no_space_and_ignore_the_pointer() {
-    let mut fonts = text_system();
     let hidden = signal(false);
-    let tree =
-        ViewTree::new(move || column((text("Top").hidden(move || hidden.get()), text("Bottom"))));
-    tree.layout(WINDOW, &mut fonts);
+    let tree = build(move || column((text("Top").hidden(move || hidden.get()), text("Bottom"))));
+    tree.layout(WINDOW);
     assert_eq!(tree.texts().len(), 2);
     let bottom_before = center_of(&tree, "Bottom");
 
     hidden.set(true);
-    tree.layout(WINDOW, &mut fonts);
+    tree.layout(WINDOW);
     let texts = tree.texts();
     assert_eq!(texts.len(), 1);
     assert_eq!(texts[0].text, "Bottom");
@@ -185,8 +186,7 @@ fn hidden_elements_take_no_space_and_ignore_the_pointer() {
 
 #[test]
 fn the_scene_paints_shadow_box_text_and_clips_children() {
-    let mut fonts = text_system();
-    let tree = ViewTree::new(|| {
+    let tree = build(|| {
         container(container("Inside").width(500.0))
             .width(100.0)
             .height(50.0)
@@ -196,7 +196,7 @@ fn the_scene_paints_shadow_box_text_and_clips_children() {
             .shadow(Shadow::new(Point::new(0.0, 2.0), 6.0, 0.0, Color::BLACK))
             .clip()
     });
-    let scene = tree.frame(WINDOW, &mut fonts);
+    let scene = tree.frame(WINDOW);
     let items = scene.items();
     assert!(matches!(items[0].primitive, Primitive::Shadow { .. }));
     let Primitive::Box { rect, paint } = &items[1].primitive else {
@@ -211,9 +211,8 @@ fn the_scene_paints_shadow_box_text_and_clips_children() {
 
 #[test]
 fn reactive_paint_changes_only_repaint() {
-    let mut fonts = text_system();
     let dark = signal(false);
-    let tree = ViewTree::new(move || {
+    let tree = build(move || {
         empty().size(10.0, 10.0).background(move || {
             if dark.get() {
                 Color::BLACK
@@ -222,14 +221,14 @@ fn reactive_paint_changes_only_repaint() {
             }
         })
     });
-    let scene = tree.frame(WINDOW, &mut fonts);
+    let scene = tree.frame(WINDOW);
     let Primitive::Box { paint, .. } = &scene.items()[0].primitive else {
         panic!("a box");
     };
     assert_eq!(paint.background, Color::WHITE);
     dark.set(true);
     assert!(tree.needs_frame());
-    let scene = tree.frame(WINDOW, &mut fonts);
+    let scene = tree.frame(WINDOW);
     let Primitive::Box { paint, .. } = &scene.items()[0].primitive else {
         panic!("a box");
     };
@@ -238,32 +237,30 @@ fn reactive_paint_changes_only_repaint() {
 
 #[test]
 fn children_can_be_vectors_arrays_and_strings() {
-    let mut fonts = text_system();
-    let tree = ViewTree::new(|| {
+    let tree = build(|| {
         column((
             column(vec!["a", "b"]),
             row(["c", "d"]),
             String::from("e").into_element(),
         ))
     });
-    tree.layout(WINDOW, &mut fonts);
+    tree.layout(WINDOW);
     let texts: Vec<String> = tree.texts().into_iter().map(|info| info.text).collect();
     assert_eq!(texts, ["a", "b", "c", "d", "e"]);
 }
 
 #[test]
 fn dropping_the_tree_stops_its_effects() {
-    let mut fonts = text_system();
     let label = signal(String::from("one"));
     let runs = Rc::new(RefCell::new(0));
     let counter = runs.clone();
-    let tree = ViewTree::new(move || {
+    let tree = build(move || {
         text(move || {
             *counter.borrow_mut() += 1;
             label.get()
         })
     });
-    tree.layout(WINDOW, &mut fonts);
+    tree.layout(WINDOW);
     drop(tree);
     label.set(String::from("two"));
     assert_eq!(*runs.borrow(), 1);

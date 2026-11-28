@@ -1,9 +1,18 @@
-//! Windows and input for the Vitral UI framework, on Windows, Linux and macOS.
+//! Windows, input and system integration for the Vitral UI framework, on Windows, Linux and
+//! macOS.
 //!
-//! [`App`] opens the windows, runs the event loop, turns `winit` events into Vitral pointer
-//! events and redraws a window only when something it shows has changed.
+//! [`App`] opens the windows and runs the event loop. It turns system events into Vitral
+//! pointer, wheel, keyboard and input method events, keeps the system clipboard and the
+//! system appearance preferences available to every window, and redraws a window only when
+//! something it shows has changed.
 
 mod app;
-mod convert;
+mod clipboard;
+mod input;
+mod preferences;
+mod runner;
+mod window;
 
-pub use app::{App, Error, WindowOptions};
+pub use app::{App, Error};
+pub use preferences::PreferencesError;
+pub use window::WindowOptions;

@@ -1,4 +1,5 @@
-//! The smallest Vitral application: one window with a card in the middle.
+//! The smallest Vitral application: one window with a card in the middle, in the colors of
+//! the theme, which follows the system's light or dark mode.
 //!
 //! Run with `cargo run -p vitral --example hello`.
 
@@ -7,32 +8,26 @@ use vitral::prelude::*;
 fn main() -> vitral::Result {
     App::new()
         .window(
-            WindowOptions::new("Hello, Vitral")
-                .size(480.0, 320.0)
-                .background(Color::from_rgba8(0xf2, 0xf4, 0xf8, 0xff)),
+            WindowOptions::new("Hello, Vitral").size(480.0, 320.0),
             hello,
         )
         .run()
 }
 
-fn hello() -> impl View {
+pub fn hello() -> impl View {
+    let theme = use_theme();
     column(
         column((
             text("Hello, world").font_size(28.0).bold(),
             text("A window drawn by Vitral on the GPU.")
-                .color(Color::from_rgba8(0x55, 0x5f, 0x6d, 0xff)),
+                .color(move || theme.get().colors.muted_text),
         ))
         .gap(6.0)
         .padding(Edges::symmetric(24.0, 32.0))
-        .background(Color::WHITE)
-        .corner_radius(16.0)
-        .border(Border::new(1.0, Color::from_rgba8(0xe3, 0xe6, 0xec, 0xff)))
-        .shadow(Shadow::new(
-            Point::new(0.0, 8.0),
-            24.0,
-            0.0,
-            Color::BLACK.with_alpha(0.12),
-        )),
+        .background(move || theme.get().colors.raised_surface)
+        .corner_radius(move || Corners::all(theme.get().shape.radii.large))
+        .border(move || Border::new(1.0, theme.get().colors.border))
+        .shadow(move || theme.get().elevation.shadow(2)),
     )
     .grow(1.0)
     .center()

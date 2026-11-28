@@ -30,7 +30,15 @@ Os exemplos abrem janelas de verdade; confira-os manualmente depois de mudanças
 ```sh
 cargo run -p vitral --example hello
 cargo run -p vitral --example counter
+cargo run -p vitral --example form
+cargo run -p vitral --example notes
+cargo run -p vitral --example log_viewer
+cargo run -p vitral --example themes
 ```
+
+Coisas que os testes não cobrem e que vale experimentar à mão: digitar com um método de entrada (por exemplo, japonês), a área de transferência do sistema com outras aplicações, e mudar o modo escuro, a cor de destaque ou o tamanho do texto nas configurações do sistema com um exemplo aberto.
+
+O código de plataforma de cada sistema só compila nele. Para verificar o código de Linux e macOS a partir de outro sistema, adicione os alvos com `rustup target add x86_64-unknown-linux-gnu aarch64-apple-darwin` e rode `cargo clippy --workspace --all-targets --target <alvo> -- -D warnings`.
 
 ## Convenções
 

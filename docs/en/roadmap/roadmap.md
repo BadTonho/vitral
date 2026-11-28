@@ -60,7 +60,7 @@ Every theme can read what the user chose in the operating system: light or dark 
 
 All themes are built on the same tokens, so they can be mixed and adjusted:
 
-- **Colors by role**, not by hue: surface, raised surface, text, muted text, accent, accent text, border, focus ring, danger, warning and success.
+- **Colors by role**, not by hue: surface, raised surface, text, muted text, accent, accent text, border, focus ring, danger, warning, success, selection and scrollbar.
 - **Shape and space:** corner radii, spacing steps, border widths.
 - **Typography:** families, sizes, weights and line heights for each text role.
 - **Depth and materials:** shadows for each elevation, and whether a surface is opaque or translucent with blur.
@@ -70,7 +70,7 @@ All themes are built on the same tokens, so they can be mixed and adjusted:
 ## Stages
 
 1. **Core** (done in 0.0.2): application and window, element tree with signals, Flexbox/Grid layout, rectangles with rounded corners, borders and shadows, plain text, mouse input and a test harness that runs without a window. Ends with "hello world" and "counter" examples.
-2. **Interaction:** text editing with input methods (IME), focus and Tab navigation, keyboard shortcuts and actions, clipboard, scrolling, virtualized lists, the theme tokens above, and reading the system preferences (mode, accent color, font, contrast, reduced motion).
+2. **Interaction** (done in 0.0.3): text editing with input methods (IME), focus and Tab navigation, keyboard shortcuts and actions, clipboard, scrolling, virtualized lists, the theme tokens above, and reading the system preferences (mode, accent color, font, contrast, reduced motion).
 3. **Basic components,** each with unstyled behavior, accessibility and Vitral's theme in its Neutral and Balanced variants: button, checkbox, radio button, switch, slider, text and number fields, select, progress bar and image. Translucent layers fall back to opaque until stage 4.
 4. **Layers and windows:** animations (transitions, springs and the system "reduce motion" setting), popups, menus, dialogs, toasts, multiple windows and file dialogs, and translucent surfaces with background blur, which complete the Balanced variant and enable the Glass variant.
 5. **Media:** images, SVG, a vector canvas, an application-owned `wgpu` surface (for games, CAD, video and 3D) and drag and drop.

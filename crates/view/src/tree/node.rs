@@ -1,0 +1,356 @@
+//! The elements of a live tree and the state the tree keeps between events.
+
+use super::{ElementId, ViewError};
+use crate::{
+    action::Keymap,
+    builder::{FocusOptions, Handlers, InputHandlers, ScrollAxes, TextHandler},
+    event::{CursorIcon, KeyEvent, Modifiers, MouseButton},
+    handles::{Interaction, ScrollHandle, ScrollMetrics},
+    services::{Clipboard, Clock},
+};
+use slotmap::SlotMap;
+use std::{cell::RefCell, rc::Rc, time::Duration};
+use vitral_core::{Color, Point, Shadow, Size};
+use vitral_layout::{Display, LayoutStyle, LayoutTree};
+use vitral_reactive::Signal;
+use vitral_render::BoxPaint;
+use vitral_text::{EditBuffer, TextStyle, TextSystem};
+use vitral_theme::{InteractionState, Theme};
+
+pub(crate) type Shared = Rc<RefCell<Inner>>;
+pub(crate) type Task = Box<dyn FnOnce()>;
+
+/// An editable text element.
+pub(crate) struct EditorState {
+    pub buffer: EditBuffer,
+    pub value: Signal<String>,
+    pub style: TextStyle,
+    pub color: Option<Color>,
+    pub read_only: bool,
+    pub on_submit: Option<TextHandler>,
+    /// The horizontal position kept while moving up and down through lines.
+    pub preferred_x: Option<f32>,
+    /// How far a single line is scrolled to keep the caret visible.
+    pub scroll_x: f32,
+    /// When the caret last moved; it stays visible for a blink period after that.
+    pub activity: Duration,
+}
+
+pub(crate) enum NodeKind {
+    Container,
+    Text {
+        content: String,
+        style: TextStyle,
+        color: Option<Color>,
+    },
+    Editor(Box<EditorState>),
+}
+
+/// A scroll container's handle and the values last reported to it.
+pub(crate) struct ScrollNode {
+    pub handle: ScrollHandle,
+    pub axes: ScrollAxes,
+    pub metrics: ScrollMetrics,
+}
+
+pub(crate) struct Node {
+    pub kind: NodeKind,
+    pub layout: LayoutStyle,
+    pub hidden: bool,
+    pub disabled: bool,
+    pub paint: BoxPaint,
+    pub shadow: Option<Shadow>,
+    pub clip: bool,
+    pub cursor: Option<CursorIcon>,
+    pub parent: Option<ElementId>,
+    pub children: Vec<ElementId>,
+    pub handlers: Handlers,
+    pub input: InputHandlers,
+    pub bindings: Vec<crate::action::KeyBinding>,
+    pub focus: FocusOptions,
+    pub interaction: Option<Interaction>,
+    pub scroll: Option<ScrollNode>,
+}
+
+impl Node {
+    /// Whether the node's size comes from its content, measured by the text system.
+    pub fn is_measured(&self) -> bool {
+        matches!(self.kind, NodeKind::Text { .. } | NodeKind::Editor(_))
+    }
+
+    /// The layout style with `hidden` applied.
+    pub fn effective_layout(&self) -> LayoutStyle {
+        let mut layout = self.layout.clone();
+        if self.hidden {
+            layout.display = Display::None;
+        }
+        layout
+    }
+
+    pub fn editor(&self) -> Option<&EditorState> {
+        match &self.kind {
+            NodeKind::Editor(editor) => Some(editor),
+            _ => None,
+        }
+    }
+
+    pub fn editor_mut(&mut self) -> Option<&mut EditorState> {
+        match &mut self.kind {
+            NodeKind::Editor(editor) => Some(editor),
+            _ => None,
+        }
+    }
+}
+
+/// What a property change requires.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Change {
+    Paint,
+    Layout,
+    Measure,
+}
+
+/// Recent presses, to count double and triple clicks.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct ClickTracker {
+    pub time: Duration,
+    pub position: Point,
+    pub button: Option<MouseButton>,
+    pub count: u32,
+}
+
+/// How long and how far apart two presses may be to count as a double click.
+pub(crate) const DOUBLE_CLICK_TIME: Duration = Duration::from_millis(500);
+pub(crate) const DOUBLE_CLICK_DISTANCE: f32 = 4.0;
+
+impl ClickTracker {
+    pub fn press(&mut self, now: Duration, position: Point, button: MouseButton) -> u32 {
+        let close = (position.x - self.position.x).abs() <= DOUBLE_CLICK_DISTANCE
+            && (position.y - self.position.y).abs() <= DOUBLE_CLICK_DISTANCE;
+        let repeated = self.button == Some(button)
+            && now.saturating_sub(self.time) <= DOUBLE_CLICK_TIME
+            && close;
+        self.count = if repeated { self.count + 1 } else { 1 };
+        self.time = now;
+        self.position = position;
+        self.button = Some(button);
+        self.count
+    }
+}
+
+/// What a held button is dragging.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Drag {
+    /// Selecting text in an editor, by grapheme, word (double click) or line (triple click),
+    /// keeping the unit pressed first selected.
+    Select {
+        editor: ElementId,
+        unit: SelectUnit,
+        anchor: (usize, usize),
+    },
+    /// Moving a scrollbar thumb; `grab` is where the thumb was taken, from its start.
+    Thumb {
+        scroll: ElementId,
+        vertical: bool,
+        grab: f32,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SelectUnit {
+    Grapheme,
+    Word,
+    Paragraph,
+}
+
+pub(crate) struct Inner {
+    pub nodes: SlotMap<ElementId, Node>,
+    pub layout: LayoutTree<ElementId>,
+    pub text: Rc<RefCell<TextSystem>>,
+    pub root: Option<ElementId>,
+    pub needs_layout: bool,
+    pub needs_paint: bool,
+    pub laid_out_size: Option<Size>,
+    /// The element under the pointer and its ancestors, deepest first.
+    pub hovered: Vec<ElementId>,
+    /// The element pressed for a click and the button, until it is released.
+    pub pressed: Option<(ElementId, MouseButton)>,
+    /// The elements whose interaction shows them pressed.
+    pub pressed_chain: Vec<ElementId>,
+    pub focused: Option<ElementId>,
+    pub focus_visible: bool,
+    pub pointer: Point,
+    /// The modifier keys held, as the platform last reported them.
+    pub modifiers_held: Modifiers,
+    pub clicks: ClickTracker,
+    pub drag: Option<Drag>,
+    /// The keystrokes of a shortcut typed so far, such as the first half of Ctrl+K Ctrl+S.
+    pub pending_chord: Vec<KeyEvent>,
+    pub keymap: Keymap,
+    pub defaults: Keymap,
+    pub theme: Theme,
+    pub themes: crate::theming::ThemeContext,
+    pub clock: Rc<dyn Clock>,
+    pub clipboard: Rc<dyn Clipboard>,
+    /// Work that changes signals or runs application code, done once the tree is released.
+    pub deferred: Vec<Task>,
+    pub errors: Vec<ViewError>,
+    /// A scroll offset changed since scroll containers were last synchronized.
+    pub scroll_dirty: bool,
+    /// An editor whose caret should be scrolled into view after the next layout.
+    pub reveal_caret: Option<ElementId>,
+}
+
+impl Inner {
+    pub fn defer(&mut self, task: impl FnOnce() + 'static) {
+        self.deferred.push(Box::new(task));
+    }
+
+    /// Stores a property and records what it needs.
+    pub fn apply<T>(&mut self, id: ElementId, value: T, apply: fn(&mut Node, T) -> Change) {
+        let Some(node) = self.nodes.get_mut(id) else {
+            return;
+        };
+        match apply(node, value) {
+            Change::Paint => self.needs_paint = true,
+            Change::Layout => {
+                let (style, measured) = (node.effective_layout(), node.is_measured());
+                self.layout.set_node(id, &style, measured);
+                self.needs_layout = true;
+            }
+            Change::Measure => {
+                self.layout.mark_dirty(id);
+                self.needs_layout = true;
+            }
+        }
+    }
+
+    /// `id` and its ancestors, from `id` up to the root.
+    pub fn ancestors(&self, id: ElementId) -> Vec<ElementId> {
+        let mut chain = Vec::new();
+        let mut current = Some(id);
+        while let Some(node_id) = current {
+            let Some(node) = self.nodes.get(node_id) else {
+                break;
+            };
+            chain.push(node_id);
+            current = node.parent;
+        }
+        chain
+    }
+
+    /// Whether the element or one of its ancestors is disabled.
+    pub fn is_disabled(&self, id: ElementId) -> bool {
+        self.ancestors(id)
+            .iter()
+            .any(|ancestor| self.nodes.get(*ancestor).is_some_and(|node| node.disabled))
+    }
+
+    /// The view's top element and the internal root around it, which receive keys and
+    /// actions when nothing has focus.
+    fn top_chain(&self) -> Vec<ElementId> {
+        let top = self
+            .root
+            .and_then(|root| self.nodes.get(root))
+            .and_then(|root| root.children.first().copied());
+        match top.or(self.root) {
+            Some(top) => self.ancestors(top),
+            None => Vec::new(),
+        }
+    }
+
+    /// The chain that receives keyboard input: the focused element and its ancestors, or the
+    /// view's top element.
+    pub fn focus_chain(&self) -> Vec<ElementId> {
+        match self.focused {
+            Some(focused) if self.nodes.contains_key(focused) => self.ancestors(focused),
+            _ => self.top_chain(),
+        }
+    }
+
+    /// The chain that receives actions: the focused element and its ancestors, or, with
+    /// nothing focused, the element under the pointer and its ancestors, or the view's top
+    /// element.
+    pub fn action_chain(&self) -> Vec<ElementId> {
+        match self.focused {
+            Some(focused) if self.nodes.contains_key(focused) => self.ancestors(focused),
+            _ if !self.hovered.is_empty() => self.hovered.clone(),
+            _ => self.top_chain(),
+        }
+    }
+
+    /// Records the new interaction state of `id`, if it reports one.
+    pub fn update_interaction(
+        &mut self,
+        id: ElementId,
+        change: fn(&mut InteractionState, bool),
+        value: bool,
+    ) {
+        let Some(interaction) = self.nodes.get(id).and_then(|node| node.interaction) else {
+            return;
+        };
+        self.defer(move || {
+            if interaction.state.is_alive() {
+                let current = interaction.state.get_untracked();
+                let mut next = current;
+                change(&mut next, value);
+                if next != current {
+                    interaction.state.set(next);
+                }
+            }
+        });
+    }
+
+    pub fn now(&self) -> Duration {
+        self.clock.now()
+    }
+}
+
+/// Runs the deferred work until none is left. The tree must not be borrowed.
+pub(crate) fn settle(shared: &Shared) {
+    // Each task may defer more; a generous limit stops a runaway loop instead of hanging.
+    for _ in 0..1000 {
+        let tasks = std::mem::take(&mut shared.borrow_mut().deferred);
+        if tasks.is_empty() {
+            return;
+        }
+        for task in tasks {
+            task();
+        }
+    }
+}
+
+/// Takes a handler out of a node, calls it with the tree released, and puts it back unless the
+/// handler replaced it. Returns whether the node had one.
+pub(crate) fn with_handler<H: ?Sized>(
+    shared: &Shared,
+    id: ElementId,
+    slot: fn(&mut Node) -> &mut Option<Box<H>>,
+    call: impl FnOnce(&mut Box<H>),
+) -> bool {
+    let taken = shared
+        .borrow_mut()
+        .nodes
+        .get_mut(id)
+        .and_then(|node| slot(node).take());
+    let Some(mut handler) = taken else {
+        return false;
+    };
+    call(&mut handler);
+    if let Some(node) = shared.borrow_mut().nodes.get_mut(id) {
+        let slot = slot(node);
+        if slot.is_none() {
+            *slot = Some(handler);
+        }
+    }
+    true
+}
+
+/// A closure that writes a signal later, if it still exists.
+pub(crate) fn set_later<T: 'static>(signal: Signal<T>, value: T) -> impl FnOnce() + 'static {
+    move || {
+        if signal.is_alive() {
+            signal.set(value);
+        }
+    }
+}

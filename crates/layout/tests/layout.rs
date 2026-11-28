@@ -233,3 +233,84 @@ fn hidden_and_removed_nodes() {
     tree.mark_dirty(99);
     tree.compute(99, Size::new(10.0, 10.0), no_measure);
 }
+
+#[test]
+fn scroll_containers_report_their_range_and_move_their_content() {
+    use vitral_core::Point;
+    use vitral_layout::Overflow;
+    let viewport = LayoutStyle {
+        overflow_y: Overflow::Scroll,
+        ..LayoutStyle::column()
+    };
+    let viewport = LayoutStyle {
+        width: Length::Px(100.0),
+        height: Length::Px(50.0),
+        ..viewport
+    };
+    // Rows keep their height instead of shrinking to fit the viewport.
+    let row = LayoutStyle {
+        shrink: 0.0,
+        ..fixed(100.0, 40.0)
+    };
+    let rows = [row.clone(), row.clone(), row];
+    let mut tree = build(viewport, &rows, Size::new(500.0, 500.0));
+    // 120 pixels of content in a 50-pixel viewport.
+    assert_eq!(tree.scroll_range(0), Size::new(0.0, 70.0));
+    assert_eq!(tree.rect(0), Some(Rect::new(0.0, 0.0, 100.0, 50.0)));
+
+    let applied = tree.set_scroll_offset(0, Point::new(30.0, 45.0));
+    // Horizontal scrolling is not allowed, so only the vertical offset applies.
+    assert_eq!(applied, Point::new(0.0, 45.0));
+    assert_eq!(tree.rect(2), Some(Rect::new(0.0, -5.0, 100.0, 40.0)));
+    assert_eq!(tree.rect(0), Some(Rect::new(0.0, 0.0, 100.0, 50.0)));
+
+    // Offsets are limited to the range, and invalid values reset them.
+    assert_eq!(
+        tree.set_scroll_offset(0, Point::new(0.0, 999.0)),
+        Point::new(0.0, 70.0)
+    );
+    assert_eq!(
+        tree.set_scroll_offset(0, Point::new(0.0, f32::NAN)),
+        Point::default()
+    );
+
+    // When the content shrinks, the offset is brought back within the new range.
+    tree.set_scroll_offset(0, Point::new(0.0, 70.0));
+    tree.set_node(
+        3,
+        &LayoutStyle {
+            shrink: 0.0,
+            ..fixed(100.0, 10.0)
+        },
+        false,
+    );
+    tree.compute(0, Size::new(500.0, 500.0), no_measure);
+    assert_eq!(tree.scroll_range(0), Size::new(0.0, 40.0));
+    assert_eq!(tree.scroll_offset(0), Point::new(0.0, 40.0));
+}
+
+#[test]
+fn content_that_fits_or_does_not_scroll_has_no_range() {
+    use vitral_core::Point;
+    use vitral_layout::Overflow;
+    let clipped = LayoutStyle {
+        width: Length::Px(100.0),
+        height: Length::Px(50.0),
+        overflow_y: Overflow::Clip,
+        ..LayoutStyle::column()
+    };
+    let mut tree = build(clipped, &[fixed(100.0, 200.0)], Size::new(500.0, 500.0));
+    assert_eq!(tree.scroll_range(0), Size::default());
+    assert_eq!(
+        tree.set_scroll_offset(0, Point::new(0.0, 10.0)),
+        Point::default()
+    );
+    let fits = LayoutStyle {
+        width: Length::Px(100.0),
+        height: Length::Px(50.0),
+        overflow_y: Overflow::Scroll,
+        ..LayoutStyle::column()
+    };
+    let tree = build(fits, &[fixed(100.0, 20.0)], Size::new(500.0, 500.0));
+    assert_eq!(tree.scroll_range(0), Size::default());
+}

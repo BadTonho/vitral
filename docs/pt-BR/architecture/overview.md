@@ -5,37 +5,41 @@
 ```
 vitral            ─► o que as aplicações usam: reexportações e um prelude
   │
-vitral-platform   ─► App, janelas, loop de eventos (winit)
+vitral-platform   ─► App, janelas, loop de eventos (winit), área de transferência, preferências do sistema
   │
-vitral-view       ─► árvore de elementos, construtores, eventos de ponteiro
-  ├─► vitral-reactive ─► sinais, memos, efeitos, escopos
-  ├─► vitral-layout   ─► Flexbox e Grid (taffy)
+vitral-view       ─► árvore de elementos, construtores, entrada, foco, atalhos, edição, listas
+  ├─► vitral-reactive ─► sinais, memos, efeitos, escopos, contexto
+  ├─► vitral-layout   ─► Flexbox, Grid e rolagem (taffy)
+  ├─► vitral-theme    ─► tokens de tema, o tema do Vitral, o tipo das preferências do sistema
   └─► vitral-render   ─► cenas e o renderizador de GPU (wgpu)
-        └─► vitral-text ─► fontes, modelagem, glifos (cosmic-text)
+        └─► vitral-text ─► fontes, modelagem, glifos, texto editável (cosmic-text)
 
 vitral-core       ─► geometria, cores, tipos de pintura (usado por todas, não depende de nada)
 ```
 
-Cada crate pode ser usada e testada sem as que estão acima dela. `vitral-layout`, `vitral-text` e `vitral-reactive` não precisam de janela nem de GPU; `vitral-view` também não, e é assim que o `vitral-testing` conduz interfaces inteiras nos testes.
+Cada crate pode ser usada e testada sem as que estão acima dela. `vitral-layout`, `vitral-text`, `vitral-theme` e `vitral-reactive` não precisam de janela nem de GPU; `vitral-view` também não, e é assim que o `vitral-testing` conduz interfaces inteiras nos testes.
 
 Ainda não começadas: `vitral-a11y` (estágio 3) e `vitral-animation` (estágio 4).
 
+O `vitral-theme` guarda apenas dados: os tokens, o tema do Vitral e o tipo `SystemPreferences`. Ler as preferências de cada sistema é trabalho da plataforma.
+
 ## Um frame, passo a passo
 
-1. **Montagem, uma vez.** `App::window` recebe uma função de view. Quando a janela abre, `ViewTree::new` a executa e transforma a descrição `Element` devolvida em elementos vivos. Propriedades passadas como closures viram efeitos. Veja [reatividade](reactivity.md).
+1. **Montagem, uma vez.** `App::window` recebe uma função de view. Quando a janela abre, `ViewTree::with_options` a executa e transforma a descrição `Element` devolvida em elementos vivos. Propriedades passadas como closures viram efeitos; `dynamic`, `for_each` e `virtual_list` reconstroem a sua parte da árvore quando os seus sinais mudam. Veja [reatividade](reactivity.md).
 2. **Mudança.** Um sinal muda, normalmente dentro de um handler de evento. Os efeitos que o leem guardam o novo valor no elemento e marcam o que ele precisa: repintura (uma cor), novo layout (visibilidade) ou nova medição (conteúdo de texto).
 3. **Agendamento.** O runtime reativo chama seu hook de mudança; a plataforma acorda o loop de eventos e pede redesenho só às janelas cuja árvore mudou.
-4. **Layout.** `ViewTree::frame` só recalcula o layout se algo o marcou, medindo as folhas de texto com o `vitral-text`.
-5. **Pintura.** A árvore é percorrida em ordem para uma `Scene`: em cada elemento, sua sombra, sua caixa, seu texto e depois os filhos, recortados se o elemento recorta.
+4. **Layout.** `ViewTree::frame` só recalcula o layout se algo o marcou, medindo textos e editores com o `vitral-text`. As posições de rolagem são aplicadas, e o que depende do layout se atualiza: os handles de rolagem recebem o tamanho visível, as listas virtuais montam as linhas que entraram em vista e os editores mantêm o cursor visível. Isso se repete, poucas vezes no máximo, enquanto mudar a árvore.
+5. **Pintura.** A árvore é percorrida em ordem para uma `Scene`: em cada elemento, sua sombra, sua caixa, seu texto (ou, num editor, a seleção, o texto, o sublinhado da composição e o cursor), depois os filhos, recortados se o elemento recorta, e por fim suas barras de rolagem.
 6. **Desenho.** O `Renderer` converte a cena em instâncias de GPU na escala da janela e as desenha numa única passada. Veja [renderização](rendering.md).
 
-Os eventos de ponteiro fazem o caminho inverso: a plataforma converte a posição do cursor para pixels lógicos, a árvore encontra o elemento sob ele (o mais à frente, desenhado por último) e chama o handler mais próximo, desse elemento subindo pelos ancestrais.
+A entrada faz o caminho inverso: a plataforma converte os eventos para pixels lógicos e tipos do Vitral, e a árvore os encaminha para handlers, foco, editores, contêineres de rolagem e ações. Veja [entrada](input.md).
 
 ## Regras que o código segue
 
 - **Pixels lógicos em tudo** acima do renderizador. Só o renderizador multiplica pela escala da tela, então texto e formas ficam nítidos em telas de alta densidade.
 - **Nenhum empréstimo mantido enquanto o código da aplicação roda.** O runtime reativo e a árvore de elementos tiram handlers e corpos de efeito antes de chamá-los. Um handler de clique pode mudar um sinal cujos efeitos atualizam a própria árvore que despachou o clique.
-- **Erros são devolvidos, não registrados.** `App::run` devolve o motivo de não ter conseguido iniciar; `App::on_error` recebe problemas que não param a aplicação.
+- **Erros são devolvidos, não registrados.** `App::run` devolve o motivo de não ter conseguido iniciar; `App::on_error` recebe problemas que não param a aplicação, como atalhos que não podem ser lidos, falhas da área de transferência e preferências que não podem ser lidas.
+- **Nenhum texto para o usuário.** Os rótulos de atalhos recebem os nomes das teclas da aplicação, para que possam ser traduzidos.
 
 ## `vitral-core`
 

@@ -2,14 +2,15 @@
 
 use crate::{
     cache::GenCache,
-    glyph::{GlyphImage, GlyphKey, PlacedGlyph},
+    glyph::{GlyphImage, GlyphKey},
+    layout::{TextLayout, paragraph_starts},
     style::{FontFamily, TextStyle},
 };
 use cosmic_text::{
     Attrs, Buffer, Family, FontSystem, Metrics, Shaping, Style, SwashCache, Weight, fontdb,
 };
 use std::rc::Rc;
-use vitral_core::{Point, Size};
+use vitral_core::Size;
 
 /// How many shaped texts are kept per cache generation.
 const LAYOUT_CACHE_LIMIT: usize = 4096;
@@ -23,53 +24,6 @@ struct LayoutKey {
     weight: u16,
     italic: bool,
     max_width: Option<u32>,
-}
-
-/// Text that has been shaped and broken into lines, in logical pixels. Cheap to clone.
-#[derive(Clone)]
-pub struct TextLayout {
-    size: Size,
-    lines: usize,
-    buffer: Rc<Buffer>,
-}
-
-impl TextLayout {
-    /// The width of the longest line and the height of all lines.
-    pub fn size(&self) -> Size {
-        self.size
-    }
-
-    /// How many lines the text was broken into. Never zero.
-    pub fn line_count(&self) -> usize {
-        self.lines
-    }
-
-    /// The glyphs to draw with the layout's top-left corner at `origin` (logical pixels), at
-    /// `scale` physical pixels per logical pixel.
-    pub fn glyphs(&self, origin: Point, scale: f32) -> Vec<PlacedGlyph> {
-        let mut glyphs = Vec::new();
-        for run in self.buffer.layout_runs() {
-            let offset = (origin.x * scale, (origin.y + run.line_y) * scale);
-            for glyph in run.glyphs {
-                let physical = glyph.physical(offset, scale);
-                glyphs.push(PlacedGlyph {
-                    key: GlyphKey(physical.cache_key),
-                    x: physical.x,
-                    y: physical.y,
-                });
-            }
-        }
-        glyphs
-    }
-}
-
-impl std::fmt::Debug for TextLayout {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("TextLayout")
-            .field("size", &self.size)
-            .field("lines", &self.lines)
-            .finish_non_exhaustive()
-    }
 }
 
 /// Loaded fonts plus caches for shaped text and rasterized glyphs.
@@ -202,6 +156,9 @@ fn shape(
     TextLayout {
         size: Size::new(width, lines as f32 * line_height),
         lines,
+        line_height,
+        paragraph_starts: paragraph_starts(text, &buffer),
+        text_len: text.len(),
         buffer: Rc::new(buffer),
     }
 }

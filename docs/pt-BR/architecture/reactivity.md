@@ -16,6 +16,12 @@ Todo sinal e todo efeito pertencem ao escopo que estava rodando quando foram cri
 
 Um efeito também é dono do que cria enquanto roda: antes de cada nova execução, os efeitos e sinais criados na execução anterior são descartados. Por isso efeitos aninhados nunca se acumulam.
 
+## Contexto
+
+`provide_context(valor)` deixa um valor disponível para tudo o que for criado dentro do escopo em execução; `use_context::<T>()` encontra o mais próximo, procurando nos escopos ao redor do atual. Um valor fornecido de novo no mesmo escopo substitui o anterior, e um fornecido num escopo interno o encobre ali. A árvore fornece assim o tema, as preferências do sistema e a área de transferência, que é o que `use_theme`, `use_system_preferences` e `use_clipboard` leem. O contexto é encontrado durante a montagem, então leia-o na função de view e leve o que ela devolve para os handlers de eventos.
+
+`current_scope()` devolve o escopo em execução, para rodar código depois com o mesmo dono e contexto.
+
 ## Como a view usa isso
 
 ```rust
@@ -23,6 +29,8 @@ text(move || format!("Cliques: {}", count.get()))
 ```
 
 A função de view roda uma vez. Uma propriedade passada como closure vira um efeito que calcula o valor e o guarda naquele único elemento. Alterar `count` executa de novo só esse efeito, que atualiza o texto, marca o elemento para uma nova medição e pede um redesenho. Nada mais é reconstruído.
+
+`dynamic` e `for_each` são efeitos que mudam os filhos de um elemento. Cada filho que montam ganha o seu próprio escopo, pertencente ao elemento e não ao efeito, então sobrevive quando o efeito roda de novo: o `for_each` mantém o escopo de uma linha enquanto a sua chave continua e o descarta, com tudo o que a linha criou, quando a linha é removida.
 
 ## Regras que deixam o comportamento previsível
 

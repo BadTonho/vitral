@@ -1,0 +1,125 @@
+//! Layout, and keeping scroll containers and editors in step with it.
+
+use super::{
+    editor,
+    focus::reveal_rect,
+    node::{Inner, NodeKind, Shared, set_later, settle},
+};
+use crate::handles::ScrollMetrics;
+use vitral_core::Size;
+
+impl Inner {
+    /// Lays out the tree if anything changed, then applies scroll offsets. Returns whether a
+    /// layout ran.
+    fn compute_layout(&mut self, size: Size) -> bool {
+        if !self.needs_layout && self.laid_out_size == Some(size) {
+            return false;
+        }
+        let Some(root) = self.root else { return false };
+        let Inner {
+            nodes,
+            layout,
+            text,
+            ..
+        } = self;
+        let mut text = text.borrow_mut();
+        layout.compute(root, size, |id, input| {
+            let width = input.known_width.or(input.max_width);
+            match nodes.get(id).map(|node| &node.kind) {
+                Some(NodeKind::Text { content, style, .. }) => {
+                    let measured = text.measure(content, style, width);
+                    // Rounded up, so the width given back at paint time never wraps sooner.
+                    Size::new(measured.width.ceil(), measured.height.ceil())
+                }
+                Some(NodeKind::Editor(state)) => editor::measure(&mut text, state, width),
+                _ => Size::default(),
+            }
+        });
+        self.laid_out_size = Some(size);
+        self.needs_layout = false;
+        self.needs_paint = true;
+        true
+    }
+
+    /// Applies each scroll container's requested offset, and reports offsets the layout had to
+    /// limit and new viewport sizes back to their handles.
+    fn sync_scrolling(&mut self) {
+        let requests: Vec<_> = self
+            .nodes
+            .iter()
+            .filter_map(|(id, node)| {
+                let scroll = node.scroll.as_ref()?;
+                Some((id, scroll.handle.offset.get_untracked()))
+            })
+            .collect();
+        if requests.is_empty() {
+            return;
+        }
+        self.layout.set_scroll_offsets(&requests);
+        for (id, requested) in requests {
+            let applied = self.layout.scroll_offset(id);
+            let metrics = ScrollMetrics {
+                viewport: self
+                    .layout
+                    .rect(id)
+                    .map(|rect| rect.size)
+                    .unwrap_or_default(),
+                range: self.layout.scroll_range(id),
+            };
+            let Some(scroll) = self.nodes.get_mut(id).and_then(|node| node.scroll.as_mut()) else {
+                continue;
+            };
+            let handle = scroll.handle;
+            if scroll.metrics != metrics {
+                scroll.metrics = metrics;
+                self.defer(set_later(handle.metrics, metrics));
+            }
+            // An offset the content cannot reach is corrected, once the container has a
+            // size. Before the first layout nothing is known, so requests made while
+            // building are kept until then.
+            if applied != requested && metrics.viewport != Size::default() {
+                self.defer(set_later(handle.offset, applied));
+            }
+        }
+        self.needs_paint = true;
+    }
+}
+
+/// Lays out the tree, then lets everything that depends on the layout catch up: scroll
+/// handles, lists that build rows for the visible part, and editors that keep their caret in
+/// view. Repeats while that changes the tree, a few times at most.
+pub(crate) fn update(tree: &Shared, size: Size) {
+    for _ in 0..8 {
+        let ran = {
+            let mut inner = tree.borrow_mut();
+            let ran = inner.compute_layout(size);
+            // Offsets set from outside are brought within range even without a new layout.
+            if ran || inner.scroll_dirty {
+                inner.scroll_dirty = false;
+                inner.sync_scrolling();
+            }
+            ran
+        };
+        settle(tree);
+        reveal_caret(tree);
+        settle(tree);
+        let again = tree.borrow().needs_layout;
+        if !ran || !again {
+            break;
+        }
+    }
+}
+
+/// Scrolls the caret of an editor that just changed into view.
+fn reveal_caret(tree: &Shared) {
+    let mut inner = tree.borrow_mut();
+    let Some(id) = inner.reveal_caret.take() else {
+        return;
+    };
+    editor::keep_caret_visible(&mut inner, id);
+    let caret = editor::caret_rect(&inner, id);
+    drop(inner);
+    if let Some(caret) = caret {
+        reveal_rect(tree, id, caret);
+    }
+}

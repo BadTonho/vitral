@@ -30,7 +30,15 @@ The examples open real windows; check them by hand after changes to drawing or i
 ```sh
 cargo run -p vitral --example hello
 cargo run -p vitral --example counter
+cargo run -p vitral --example form
+cargo run -p vitral --example notes
+cargo run -p vitral --example log_viewer
+cargo run -p vitral --example themes
 ```
+
+Things tests cannot cover and that are worth trying by hand: typing with an input method (for example Japanese), the system clipboard with other applications, and changing dark mode, the accent color or the text size in the system settings while an example runs.
+
+The platform code for each system compiles only there. To check the Linux and macOS code from another system, add the targets with `rustup target add x86_64-unknown-linux-gnu aarch64-apple-darwin` and run `cargo clippy --workspace --all-targets --target <target> -- -D warnings`.
 
 ## Conventions
 
