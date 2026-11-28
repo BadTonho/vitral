@@ -1,0 +1,475 @@
+//! Pointer input: hit testing, hover, presses, clicks, drags and the wheel.
+
+use super::{
+    ElementId, editor,
+    focus::set_focus,
+    node::{Drag, Inner, Node, Shared, set_later, settle},
+};
+use crate::{
+    builder::Handler,
+    event::{CursorIcon, Modifiers, MouseButton, PointerEvent, ScrollDelta},
+};
+use vitral_core::Point;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum HandlerKind {
+    Click,
+    Down,
+    Up,
+    Move,
+    Enter,
+    Leave,
+}
+
+fn slot(node: &mut Node, kind: HandlerKind) -> &mut Option<Handler> {
+    let handlers = &mut node.handlers;
+    match kind {
+        HandlerKind::Click => &mut handlers.click,
+        HandlerKind::Down => &mut handlers.down,
+        HandlerKind::Up => &mut handlers.up,
+        HandlerKind::Move => &mut handlers.moved,
+        HandlerKind::Enter => &mut handlers.enter,
+        HandlerKind::Leave => &mut handlers.leave,
+    }
+}
+
+impl Inner {
+    /// The element under `point` and its ancestors, deepest first.
+    pub(crate) fn hit_chain(&self, point: Point) -> Vec<ElementId> {
+        let mut chain = Vec::new();
+        if let Some(root) = self.root {
+            self.hit(root, point, &mut chain);
+        }
+        chain
+    }
+
+    fn hit(&self, id: ElementId, point: Point, chain: &mut Vec<ElementId>) -> bool {
+        let (Some(node), Some(rect)) = (self.nodes.get(id), self.layout.rect(id)) else {
+            return false;
+        };
+        if node.hidden {
+            return false;
+        }
+        let inside = rect.contains(point);
+        // Children may draw outside their parent unless it clips, so they are tested first,
+        // the last drawn (topmost) first.
+        if inside || !node.clip {
+            for &child in node.children.iter().rev() {
+                if self.hit(child, point, chain) {
+                    chain.push(id);
+                    return true;
+                }
+            }
+        }
+        if inside {
+            chain.push(id);
+        }
+        inside
+    }
+
+    /// The hit chain without disabled elements and what is inside them.
+    pub(crate) fn input_chain(&self, point: Point) -> Vec<ElementId> {
+        let mut chain = self.hit_chain(point);
+        if let Some(disabled) = chain
+            .iter()
+            .rposition(|id| self.nodes.get(*id).is_some_and(|node| node.disabled))
+        {
+            chain.drain(..=disabled);
+        }
+        chain
+    }
+
+    fn nearest(&mut self, chain: &[ElementId], kind: HandlerKind) -> Option<ElementId> {
+        chain.iter().copied().find(|&id| {
+            self.nodes
+                .get_mut(id)
+                .is_some_and(|node| slot(node, kind).is_some())
+        })
+    }
+
+    /// The shape of the pointer: dragging decides, then the nearest element under the pointer
+    /// that sets one.
+    pub(crate) fn cursor_icon(&self) -> CursorIcon {
+        match self.drag {
+            Some(Drag::Select { .. }) => return CursorIcon::Text,
+            Some(Drag::Thumb { .. }) => return CursorIcon::Default,
+            None => {}
+        }
+        let over_scrollbar = self.hovered.iter().any(|id| {
+            self.scrollbars(*id)
+                .iter()
+                .any(|bar| bar.track.contains(self.pointer))
+        });
+        if over_scrollbar {
+            return CursorIcon::Default;
+        }
+        self.hovered
+            .iter()
+            .find_map(|id| self.nodes.get(*id).and_then(|node| node.cursor))
+            .unwrap_or_default()
+    }
+}
+
+fn call(
+    tree: &Shared,
+    id: ElementId,
+    kind: HandlerKind,
+    position: Point,
+    button: Option<MouseButton>,
+    click_count: u32,
+) {
+    let origin = tree
+        .borrow()
+        .layout
+        .rect(id)
+        .map(|rect| rect.origin)
+        .unwrap_or_default();
+    let event = PointerEvent {
+        position,
+        local: position - origin,
+        button,
+        click_count,
+    };
+    let taken = tree
+        .borrow_mut()
+        .nodes
+        .get_mut(id)
+        .and_then(|node| slot(node, kind).take());
+    let Some(mut handler) = taken else {
+        return;
+    };
+    handler(&event);
+    if let Some(node) = tree.borrow_mut().nodes.get_mut(id) {
+        let slot = slot(node, kind);
+        if slot.is_none() {
+            *slot = Some(handler);
+        }
+    }
+    settle(tree);
+}
+
+fn dispatch_nearest(
+    tree: &Shared,
+    chain: &[ElementId],
+    kind: HandlerKind,
+    position: Point,
+    button: Option<MouseButton>,
+    click_count: u32,
+) {
+    let target = tree.borrow_mut().nearest(chain, kind);
+    if let Some(target) = target {
+        call(tree, target, kind, position, button, click_count);
+    }
+}
+
+fn update_hover(tree: &Shared, chain: Vec<ElementId>, position: Point) {
+    let previous = {
+        let mut inner = tree.borrow_mut();
+        inner.pointer = position;
+        let previous = std::mem::replace(&mut inner.hovered, chain.clone());
+        for &id in previous.iter().filter(|id| !chain.contains(id)) {
+            inner.update_interaction(id, |state, value| state.hovered = value, false);
+        }
+        for &id in chain.iter().filter(|id| !previous.contains(id)) {
+            inner.update_interaction(id, |state, value| state.hovered = value, true);
+        }
+        previous
+    };
+    settle(tree);
+    // Leave from the deepest element outward, then enter from the outermost inward.
+    for &id in previous.iter().filter(|id| !chain.contains(id)) {
+        call(tree, id, HandlerKind::Leave, position, None, 0);
+    }
+    for &id in chain.iter().rev().filter(|id| !previous.contains(id)) {
+        call(tree, id, HandlerKind::Enter, position, None, 0);
+    }
+}
+
+pub(crate) fn moved(tree: &Shared, position: Point) {
+    let chain = tree.borrow().hit_chain(position);
+    update_hover(tree, chain, position);
+    let drag = tree.borrow().drag;
+    match drag {
+        Some(Drag::Select {
+            editor: id,
+            unit,
+            anchor,
+        }) => {
+            editor::drag(tree, id, unit, anchor, position);
+            settle(tree);
+            return;
+        }
+        Some(Drag::Thumb {
+            scroll,
+            vertical,
+            grab,
+        }) => {
+            drag_thumb(tree, scroll, vertical, grab, position);
+            settle(tree);
+            return;
+        }
+        None => {}
+    }
+    let chain = tree.borrow().input_chain(position);
+    dispatch_nearest(tree, &chain, HandlerKind::Move, position, None, 0);
+}
+
+/// Moves a scroll container so its thumb follows the pointer.
+fn drag_thumb(tree: &Shared, scroll: ElementId, vertical: bool, grab: f32, position: Point) {
+    let mut inner = tree.borrow_mut();
+    let Some(bar) = inner
+        .scrollbars(scroll)
+        .into_iter()
+        .find(|bar| bar.vertical == vertical)
+    else {
+        return;
+    };
+    let Some(handle) = inner
+        .nodes
+        .get(scroll)
+        .and_then(|node| node.scroll.as_ref())
+        .map(|scroll| scroll.handle)
+    else {
+        return;
+    };
+    let range = inner.layout.scroll_range(scroll);
+    let mut offset = inner.layout.scroll_offset(scroll);
+    let travel = bar.travel();
+    if travel > 0.0 {
+        if vertical {
+            let start = position.y - grab - bar.track.origin.y - 2.0;
+            offset.y = (start / travel * range.height).clamp(0.0, range.height);
+        } else {
+            let start = position.x - grab - bar.track.origin.x - 2.0;
+            offset.x = (start / travel * range.width).clamp(0.0, range.width);
+        }
+    }
+    inner.defer(set_later(handle.offset, offset));
+}
+
+/// A press on a scrollbar: grabs the thumb, or pages toward the pointer on the track.
+/// Returns whether the press was on a scrollbar.
+fn press_scrollbar(tree: &Shared, chain: &[ElementId], position: Point) -> bool {
+    let mut inner = tree.borrow_mut();
+    for &id in chain {
+        for bar in inner.scrollbars(id) {
+            if !bar.track.contains(position) {
+                continue;
+            }
+            if bar.thumb.contains(position) {
+                let grab = if bar.vertical {
+                    position.y - bar.thumb.origin.y
+                } else {
+                    position.x - bar.thumb.origin.x
+                };
+                inner.drag = Some(Drag::Thumb {
+                    scroll: id,
+                    vertical: bar.vertical,
+                    grab,
+                });
+                inner.needs_paint = true;
+                return true;
+            }
+            let Some(rect) = inner.layout.rect(id) else {
+                return true;
+            };
+            let Some(handle) = inner.nodes.get(id).and_then(|node| node.scroll.as_ref()) else {
+                return true;
+            };
+            let handle = handle.handle;
+            let range = inner.layout.scroll_range(id);
+            let mut offset = inner.layout.scroll_offset(id);
+            if bar.vertical {
+                let page = rect.size.height;
+                let direction = if position.y < bar.thumb.origin.y {
+                    -1.0
+                } else {
+                    1.0
+                };
+                offset.y = (offset.y + direction * page).clamp(0.0, range.height);
+            } else {
+                let page = rect.size.width;
+                let direction = if position.x < bar.thumb.origin.x {
+                    -1.0
+                } else {
+                    1.0
+                };
+                offset.x = (offset.x + direction * page).clamp(0.0, range.width);
+            }
+            inner.defer(set_later(handle.offset, offset));
+            return true;
+        }
+    }
+    false
+}
+
+pub(crate) fn pressed(tree: &Shared, position: Point, button: MouseButton, modifiers: Modifiers) {
+    let hover_chain = tree.borrow().hit_chain(position);
+    update_hover(tree, hover_chain, position);
+    let chain = tree.borrow().input_chain(position);
+    let clicks = {
+        let mut inner = tree.borrow_mut();
+        let now = inner.now();
+        inner.clicks.press(now, position, button)
+    };
+    if button == MouseButton::Left && press_scrollbar(tree, &chain, position) {
+        settle(tree);
+        return;
+    }
+
+    // Focus moves to the nearest focusable element under the pointer, or leaves.
+    let focus_target = {
+        let inner = tree.borrow();
+        chain.iter().copied().find(|id| {
+            inner
+                .nodes
+                .get(*id)
+                .is_some_and(|node| node.focus.focusable)
+        })
+    };
+    set_focus(tree, focus_target, false);
+
+    {
+        let mut inner = tree.borrow_mut();
+        let pressed: Vec<ElementId> = chain
+            .iter()
+            .copied()
+            .filter(|id| {
+                inner
+                    .nodes
+                    .get(*id)
+                    .is_some_and(|node| node.interaction.is_some())
+            })
+            .collect();
+        for &id in &pressed {
+            inner.update_interaction(id, |state, value| state.pressed = value, true);
+        }
+        inner.pressed_chain = pressed;
+    }
+    settle(tree);
+
+    let editor_target = {
+        let inner = tree.borrow();
+        chain.first().copied().filter(|id| {
+            inner
+                .nodes
+                .get(*id)
+                .is_some_and(|node| node.editor().is_some())
+        })
+    };
+    if let Some(id) = editor_target
+        && button == MouseButton::Left
+    {
+        editor::press(tree, id, position, clicks, modifiers.shift);
+        settle(tree);
+    }
+
+    let target = tree.borrow_mut().nearest(&chain, HandlerKind::Click);
+    tree.borrow_mut().pressed = target.map(|target| (target, button));
+    dispatch_nearest(
+        tree,
+        &chain,
+        HandlerKind::Down,
+        position,
+        Some(button),
+        clicks,
+    );
+}
+
+pub(crate) fn released(tree: &Shared, position: Point, button: MouseButton) {
+    let hover_chain = tree.borrow().hit_chain(position);
+    update_hover(tree, hover_chain, position);
+    let clicks = {
+        let mut inner = tree.borrow_mut();
+        // A press on a scrollbar never sets a click target, so ending its drag clicks nothing.
+        if inner.drag.take().is_some() {
+            inner.needs_paint = true;
+        }
+        let released = std::mem::take(&mut inner.pressed_chain);
+        for id in released {
+            inner.update_interaction(id, |state, value| state.pressed = value, false);
+        }
+        inner.clicks.count
+    };
+    settle(tree);
+    let chain = tree.borrow().input_chain(position);
+    dispatch_nearest(
+        tree,
+        &chain,
+        HandlerKind::Up,
+        position,
+        Some(button),
+        clicks,
+    );
+    let pressed = tree.borrow_mut().pressed.take();
+    if let Some((target, pressed_button)) = pressed
+        && pressed_button == button
+        && chain.contains(&target)
+    {
+        call(
+            tree,
+            target,
+            HandlerKind::Click,
+            position,
+            Some(button),
+            clicks,
+        );
+    }
+}
+
+pub(crate) fn left(tree: &Shared, position: Point) {
+    update_hover(tree, Vec::new(), position);
+    let mut inner = tree.borrow_mut();
+    inner.pressed = None;
+    let released = std::mem::take(&mut inner.pressed_chain);
+    for id in released {
+        inner.update_interaction(id, |state, value| state.pressed = value, false);
+    }
+    drop(inner);
+    settle(tree);
+}
+
+/// The wheel turned or the touchpad scrolled over `position`. The innermost scroll container
+/// that can still move in that direction takes the whole delta. Returns whether one did.
+pub(crate) fn wheel(
+    tree: &Shared,
+    position: Point,
+    delta: ScrollDelta,
+    modifiers: Modifiers,
+) -> bool {
+    let mut delta = delta.pixels();
+    // With Shift held, a vertical wheel scrolls sideways.
+    if modifiers.shift && delta.x == 0.0 {
+        delta = Point::new(delta.y, 0.0);
+    }
+    let mut inner = tree.borrow_mut();
+    inner.pointer = position;
+    let chain = inner.input_chain(position);
+    for id in chain {
+        let Some(scroll) = inner.nodes.get(id).and_then(|node| node.scroll.as_ref()) else {
+            continue;
+        };
+        let (handle, axes) = (scroll.handle, scroll.axes);
+        let range = inner.layout.scroll_range(id);
+        let offset = inner.layout.scroll_offset(id);
+        let next = Point::new(
+            if axes.horizontal() {
+                (offset.x + delta.x).clamp(0.0, range.width)
+            } else {
+                offset.x
+            },
+            if axes.vertical() {
+                (offset.y + delta.y).clamp(0.0, range.height)
+            } else {
+                offset.y
+            },
+        );
+        if next != offset {
+            inner.defer(set_later(handle.offset, next));
+            drop(inner);
+            settle(tree);
+            return true;
+        }
+    }
+    false
+}

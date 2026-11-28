@@ -79,11 +79,22 @@ Ele mede o texto com uma fonte embutida, então os testes dão o mesmo resultado
 ```sh
 cargo run -p vitral --example hello
 cargo run -p vitral --example counter
+cargo run -p vitral --example form
+cargo run -p vitral --example notes
+cargo run -p vitral --example log_viewer
+cargo run -p vitral --example themes
 ```
+
+- `hello` e `counter`: o básico acima, nas cores do tema.
+- `form`: um formulário de cadastro com campos, ordem de Tab, Enter para enviar e validação.
+- `notes`: uma lista de notas e um editor de várias linhas, com desfazer, área de transferência e atalhos.
+- `log_viewer`: 100.000 linhas numa lista virtual com filtro.
+- `themes`: as variantes e os modos do tema, trocados em tempo de execução.
 
 ## Próximos passos
 
 - [Visão geral da arquitetura](../architecture/overview.md): as crates e o que acontece num frame.
 - [Reatividade](../architecture/reactivity.md): sinais, efeitos, memos e escopos em detalhe.
 - [Renderização](../architecture/rendering.md): como caixas, sombras e texto são desenhados.
-- [Roadmap](../roadmap/roadmap.md): o que vem a seguir, como teclado e componentes prontos.
+- [Foco, teclado e atalhos](focus-and-keyboard.md), [edição de texto](text-editing.md), [rolagem e listas](scrolling-and-lists.md) e [temas](theming.md).
+- [Roadmap](../roadmap/roadmap.md): o que vem a seguir, como componentes prontos.

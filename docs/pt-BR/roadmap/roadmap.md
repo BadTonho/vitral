@@ -60,7 +60,7 @@ Todo tema pode ler o que o usuário escolheu no sistema operacional: modo claro 
 
 Todos os temas são construídos sobre os mesmos tokens, então podem ser combinados e ajustados:
 
-- **Cores por função**, não por tom: superfície, superfície elevada, texto, texto secundário, destaque, texto sobre destaque, borda, anel de foco, perigo, aviso e sucesso.
+- **Cores por função**, não por tom: superfície, superfície elevada, texto, texto secundário, destaque, texto sobre destaque, borda, anel de foco, perigo, aviso, sucesso, seleção e barra de rolagem.
 - **Forma e espaço:** raios dos cantos, passos de espaçamento, larguras de borda.
 - **Tipografia:** famílias, tamanhos, pesos e alturas de linha para cada função de texto.
 - **Profundidade e materiais:** sombras para cada elevação, e se uma superfície é opaca ou translúcida com desfoque.
@@ -70,7 +70,7 @@ Todos os temas são construídos sobre os mesmos tokens, então podem ser combin
 ## Estágios
 
 1. **Núcleo** (concluído na 0.0.2): aplicação e janela, árvore de elementos com sinais, layout Flexbox/Grid, retângulos com cantos arredondados, bordas e sombras, texto simples, entrada de mouse e um harness de testes que roda sem janela. Termina com os exemplos "olá mundo" e "contador".
-2. **Interação:** edição de texto com métodos de entrada (IME), foco e navegação por Tab, atalhos de teclado e ações, área de transferência, rolagem, listas virtualizadas, os tokens de tema acima e a leitura das preferências do sistema (modo, cor de destaque, fonte, contraste, movimento reduzido).
+2. **Interação** (concluído na 0.0.3): edição de texto com métodos de entrada (IME), foco e navegação por Tab, atalhos de teclado e ações, área de transferência, rolagem, listas virtualizadas, os tokens de tema acima e a leitura das preferências do sistema (modo, cor de destaque, fonte, contraste, movimento reduzido).
 3. **Componentes básicos,** cada um com comportamento sem estilo, acessibilidade e o tema do Vitral nas variantes Neutra e Equilibrada: botão, checkbox, radio, switch, slider, campos de texto e número, select, barra de progresso e imagem. As camadas translúcidas ficam opacas até o estágio 4.
 4. **Camadas e janelas:** animações (transições, molas e a opção "reduzir movimento" do sistema), popups, menus, diálogos, toasts, várias janelas e diálogos de arquivo, além de superfícies translúcidas com desfoque do fundo, que completam a variante Equilibrada e habilitam a variante Vidro.
 5. **Mídia:** imagens, SVG, um canvas vetorial, uma superfície `wgpu` da própria aplicação (para jogos, CAD, vídeo e 3D) e arrastar e soltar.

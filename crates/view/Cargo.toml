@@ -17,3 +17,4 @@ vitral-layout.workspace = true
 vitral-reactive.workspace = true
 vitral-render.workspace = true
 vitral-text.workspace = true
+vitral-theme.workspace = true

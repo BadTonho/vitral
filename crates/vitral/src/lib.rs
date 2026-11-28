@@ -31,7 +31,7 @@
 //! The crates behind this one are also available as modules, for less common needs.
 
 pub use vitral_core::{Border, Color, Corners, Edges, ParseColorError, Point, Rect, Shadow, Size};
-pub use vitral_platform::{App, Error, WindowOptions};
+pub use vitral_platform::{App, Error, PreferencesError, WindowOptions};
 
 /// Geometry, colors and paint types.
 pub use vitral_core as core;
@@ -43,9 +43,11 @@ pub use vitral_platform as platform;
 pub use vitral_reactive as reactive;
 /// Scenes and the GPU renderer.
 pub use vitral_render as render;
-/// Fonts, shaping and measuring.
+/// Fonts, shaping, measuring and editable text.
 pub use vitral_text as text_system;
-/// Elements, builders and pointer events.
+/// Theme tokens, Vitral's own theme and the system preferences.
+pub use vitral_theme as theme;
+/// Elements, builders, input, focus, shortcuts and actions.
 pub use vitral_view as view;
 
 /// The result of running an application.
@@ -54,11 +56,15 @@ pub type Result<T = (), E = Error> = std::result::Result<T, E>;
 /// What most applications need: `use vitral::prelude::*;`.
 pub mod prelude {
     pub use vitral_core::{Border, Color, Corners, Edges, Point, Rect, Shadow, Size};
-    pub use vitral_layout::{Align, Justify, Length, Track};
+    pub use vitral_layout::{Align, Inset, Justify, Length, Track};
     pub use vitral_platform::{App, WindowOptions};
     pub use vitral_reactive::{Memo, Signal, batch, effect, memo, signal};
     pub use vitral_text::FontFamily;
+    pub use vitral_theme::{Mode, StateStyle, TextRole, Theme, Variant};
     pub use vitral_view::{
-        Element, MouseButton, PointerEvent, View, column, container, empty, row, text,
+        CursorIcon, EditAction, Element, FocusHandle, Interaction, ItemHeight, KeyEvent, Keymap,
+        MouseButton, PointerEvent, Propagation, ScrollAxes, ScrollHandle, ThemeChoice, View,
+        column, container, dynamic, empty, for_each, row, text, text_edit, use_clipboard,
+        use_theme, use_theme_choice, virtual_list,
     };
 }

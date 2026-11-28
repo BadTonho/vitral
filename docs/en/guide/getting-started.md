@@ -79,11 +79,22 @@ It measures text with an embedded font, so tests give the same results on every 
 ```sh
 cargo run -p vitral --example hello
 cargo run -p vitral --example counter
+cargo run -p vitral --example form
+cargo run -p vitral --example notes
+cargo run -p vitral --example log_viewer
+cargo run -p vitral --example themes
 ```
+
+- `hello` and `counter`: the basics above, in the theme's colors.
+- `form`: a sign-up form with fields, Tab order, Enter to send and validation.
+- `notes`: a list of notes and a multiline editor, with undo, the clipboard and shortcuts.
+- `log_viewer`: 100,000 lines in a virtual list with a filter.
+- `themes`: the theme's variants and modes, switched at run time.
 
 ## Next
 
 - [Architecture overview](../architecture/overview.md): the crates and what happens in a frame.
 - [Reactivity](../architecture/reactivity.md): signals, effects, memos and scopes in detail.
 - [Rendering](../architecture/rendering.md): how boxes, shadows and text are drawn.
-- [Roadmap](../roadmap/roadmap.md): what comes next, such as keyboard input and ready-made components.
+- [Focus, keyboard and shortcuts](focus-and-keyboard.md), [text editing](text-editing.md), [scrolling and lists](scrolling-and-lists.md) and [theming](theming.md).
+- [Roadmap](../roadmap/roadmap.md): what comes next, such as ready-made components.

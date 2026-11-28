@@ -84,6 +84,19 @@ pub struct Inset {
     pub left: Option<f32>,
 }
 
+/// What happens to content that does not fit inside a node, along one axis.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Overflow {
+    /// The content is shown outside the node and makes the node grow to fit it, as usual.
+    #[default]
+    Visible,
+    /// The content is cut off at the node's edge, but still makes the node grow to fit it.
+    Clip,
+    /// The node may be smaller than its content, which can be scrolled. See
+    /// [`LayoutTree::scroll_range`](crate::LayoutTree::scroll_range).
+    Scroll,
+}
+
 /// The size of one grid row or column.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Track {
@@ -132,6 +145,10 @@ pub struct LayoutStyle {
     pub inset: Inset,
     pub grid_columns: Vec<Track>,
     pub grid_rows: Vec<Track>,
+    /// Content that does not fit horizontally.
+    pub overflow_x: Overflow,
+    /// Content that does not fit vertically.
+    pub overflow_y: Overflow,
 }
 
 impl Default for LayoutStyle {
@@ -161,6 +178,8 @@ impl Default for LayoutStyle {
             inset: Inset::default(),
             grid_columns: Vec::new(),
             grid_rows: Vec::new(),
+            overflow_x: Overflow::Visible,
+            overflow_y: Overflow::Visible,
         }
     }
 }

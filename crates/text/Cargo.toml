@@ -12,4 +12,5 @@ categories.workspace = true
 
 [dependencies]
 cosmic-text.workspace = true
+unicode-segmentation.workspace = true
 vitral-core.workspace = true

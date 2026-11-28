@@ -21,7 +21,7 @@ mod runtime;
 mod signal;
 
 pub use runtime::{
-    Effect, ReactiveError, Scope, batch, effect, on_cleanup, set_change_hook, set_error_hook,
-    untrack,
+    Effect, ReactiveError, Scope, batch, current_scope, effect, on_cleanup, provide_context,
+    set_change_hook, set_error_hook, untrack, use_context,
 };
 pub use signal::{Memo, Signal, memo, signal};

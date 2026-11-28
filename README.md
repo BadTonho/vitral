@@ -37,7 +37,7 @@ Goals:
 - **Embedded webviews** as part of the framework, not an afterthought.
 - **Fast with large interfaces:** long virtualized lists, large amounts of text and many panes stay smooth, without slowing down small apps.
 
-> Status: stage 1 of the [roadmap](docs/en/roadmap/roadmap.md) is done: windows, signals, Flexbox/Grid layout, rounded boxes with borders and shadows, text, mouse input and testing without a window. Keyboard input, text editing and ready-made components come in the next stages.
+> Status: stages 1 and 2 of the [roadmap](docs/en/roadmap/roadmap.md) are done: windows, signals, Flexbox/Grid layout, rounded boxes with borders and shadows, text, mouse and keyboard input, focus and Tab navigation, shortcuts and actions, text editing with input methods, the clipboard, scrolling, virtual lists, theme tokens and the system's appearance preferences, all testable without a window. Ready-made components come next.
 
 ## Getting started
 
@@ -46,6 +46,10 @@ See the [getting started guide](docs/en/guide/getting-started.md). The examples 
 ```sh
 cargo run -p vitral --example hello
 cargo run -p vitral --example counter
+cargo run -p vitral --example form
+cargo run -p vitral --example notes
+cargo run -p vitral --example log_viewer
+cargo run -p vitral --example themes
 ```
 
 ## Crates
@@ -54,12 +58,13 @@ cargo run -p vitral --example counter
 | --- | --- |
 | `vitral` | The crate applications add (`cargo add vitral`). Brings the other crates together, with a `prelude`. |
 | `vitral-core` | Geometry, colors, corners, borders and shadows. No dependencies. |
-| `vitral-reactive` | Signals, memos, effects and scopes. |
-| `vitral-text` | Fonts, shaping, measuring and glyph rasterization (`cosmic-text`). |
-| `vitral-layout` | Flexbox and Grid layout (`taffy`). |
+| `vitral-reactive` | Signals, memos, effects, scopes and context. |
+| `vitral-text` | Fonts, shaping, measuring, glyph rasterization (`cosmic-text`) and editable text. |
+| `vitral-layout` | Flexbox and Grid layout (`taffy`), with scrolling. |
+| `vitral-theme` | Theme tokens, Vitral's own theme in its variants and modes, and the system preferences. |
 | `vitral-render` | Scenes and the GPU renderer (`wgpu`): rounded boxes, borders, shadows and text, in a window or an image. |
-| `vitral-view` | The element tree, the builders (`column`, `row`, `container`, `text`) and pointer events. |
-| `vitral-platform` | `App`, windows and the event loop (`winit`). |
+| `vitral-view` | The element tree, the builders (`column`, `row`, `container`, `text`, `text_edit`, `dynamic`, `for_each`, `virtual_list`), input, focus, shortcuts and actions. |
+| `vitral-platform` | `App`, windows, the event loop (`winit`), the clipboard (`arboard`) and the system preferences. |
 | `vitral-animation` | Not started: transitions and easing (stage 4). |
 | `vitral-a11y` | Not started: screen reader support (stage 3). |
 | `vitral-testing` | Internal for now: drives interfaces in tests without a window. |

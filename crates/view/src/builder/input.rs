@@ -1,0 +1,170 @@
+//! Pointer, keyboard, focus and action handlers.
+
+use super::Element;
+use crate::{
+    action::{KeyBinding, Keymap},
+    event::{KeyEvent, PointerEvent, Propagation},
+    handles::{FocusHandle, Interaction},
+    prop::IntoProp,
+    shortcut::IntoShortcut,
+};
+use std::any::TypeId;
+
+impl Element {
+    // ---- pointer ------------------------------------------------------------------------
+
+    /// Runs when a button is pressed and released over this element. The nearest element with
+    /// a click handler, from the one under the pointer up through its ancestors, receives it.
+    pub fn on_click(mut self, handler: impl FnMut(&PointerEvent) + 'static) -> Self {
+        self.handlers.click = Some(Box::new(handler));
+        self
+    }
+
+    pub fn on_pointer_down(mut self, handler: impl FnMut(&PointerEvent) + 'static) -> Self {
+        self.handlers.down = Some(Box::new(handler));
+        self
+    }
+
+    pub fn on_pointer_up(mut self, handler: impl FnMut(&PointerEvent) + 'static) -> Self {
+        self.handlers.up = Some(Box::new(handler));
+        self
+    }
+
+    pub fn on_pointer_move(mut self, handler: impl FnMut(&PointerEvent) + 'static) -> Self {
+        self.handlers.moved = Some(Box::new(handler));
+        self
+    }
+
+    /// Runs when the pointer moves over this element or one of its children.
+    pub fn on_pointer_enter(mut self, handler: impl FnMut(&PointerEvent) + 'static) -> Self {
+        self.handlers.enter = Some(Box::new(handler));
+        self
+    }
+
+    /// Runs when the pointer leaves this element and its children.
+    pub fn on_pointer_leave(mut self, handler: impl FnMut(&PointerEvent) + 'static) -> Self {
+        self.handlers.leave = Some(Box::new(handler));
+        self
+    }
+
+    /// Ignores pointer, keyboard and focus while `disabled` is true, for this element and its
+    /// children. Disabled elements are skipped by Tab.
+    pub fn disabled(mut self, disabled: impl IntoProp<bool>) -> Self {
+        self.disabled = Some(disabled.into_prop());
+        self
+    }
+
+    /// Reports whether the element is hovered, pressed, focused or disabled to `interaction`.
+    pub fn interaction(mut self, interaction: Interaction) -> Self {
+        self.interaction = Some(interaction);
+        self
+    }
+
+    // ---- focus --------------------------------------------------------------------------
+
+    /// Lets the element take keyboard focus, by Tab or by clicking it.
+    pub fn focusable(mut self) -> Self {
+        self.focus.focusable = true;
+        self
+    }
+
+    /// Makes the element focusable and connects its focus to `handle`.
+    pub fn focus(mut self, handle: FocusHandle) -> Self {
+        self.focus.focusable = true;
+        self.focus.handle = Some(handle);
+        self
+    }
+
+    /// Whether Tab stops at this focusable element. When false, it still takes focus from a
+    /// click or from [`FocusHandle::focus`].
+    pub fn tab_stop(mut self, tab_stop: bool) -> Self {
+        self.focus.skip_tab = !tab_stop;
+        self
+    }
+
+    /// Keeps Tab and Shift+Tab inside this element while focus is in it, cycling from the
+    /// last focusable child to the first. Used by dialogs.
+    pub fn focus_trap(mut self) -> Self {
+        self.focus.trap = true;
+        self
+    }
+
+    pub fn on_focus(mut self, handler: impl FnMut() + 'static) -> Self {
+        self.input.focus = Some(Box::new(handler));
+        self
+    }
+
+    pub fn on_blur(mut self, handler: impl FnMut() + 'static) -> Self {
+        self.input.blur = Some(Box::new(handler));
+        self
+    }
+
+    // ---- keyboard -----------------------------------------------------------------------
+
+    /// Runs when a key is pressed while this element or one of its children has focus. Key
+    /// events go from the focused element up to the root; returning
+    /// [`Propagation::Stop`] ends that, and also skips shortcuts and text input.
+    pub fn on_key_down(mut self, handler: impl FnMut(&KeyEvent) -> Propagation + 'static) -> Self {
+        self.input.key_down = Some(Box::new(handler));
+        self
+    }
+
+    pub fn on_key_up(mut self, handler: impl FnMut(&KeyEvent) -> Propagation + 'static) -> Self {
+        self.input.key_up = Some(Box::new(handler));
+        self
+    }
+
+    /// Receives the text typed or composed with an input method while this element has
+    /// focus, for elements that edit text their own way. Editable text elements handle
+    /// their own input.
+    pub fn on_text_input(mut self, handler: impl FnMut(&str) + 'static) -> Self {
+        self.input.text_input = Some(Box::new(handler));
+        self
+    }
+
+    // ---- actions ------------------------------------------------------------------------
+
+    /// Triggers `action` when `shortcut` is pressed while focus is in this element. Bindings
+    /// of elements closer to the focused one win over those further up. A shortcut that
+    /// cannot be parsed is reported to the tree's error hook when the element is built.
+    ///
+    /// ```
+    /// use vitral_view::{column, text};
+    ///
+    /// #[derive(Clone, Copy)]
+    /// struct Save;
+    ///
+    /// let editor = column(text("Untitled"))
+    ///     .bind("Mod+S", Save)
+    ///     .on_action(|_: &Save| println!("saving"));
+    /// ```
+    pub fn bind<A: 'static>(mut self, shortcut: impl IntoShortcut, action: A) -> Self {
+        match shortcut.into_shortcut() {
+            Ok(shortcut) => self.bindings.push(KeyBinding::new(shortcut, action)),
+            Err(error) => self.binding_errors.push(error),
+        }
+        self
+    }
+
+    /// Adds every binding of `keymap`, as [`Element::bind`] does.
+    pub fn keymap(mut self, keymap: Keymap) -> Self {
+        self.bindings.extend(keymap.bindings);
+        self.binding_errors.extend(keymap.errors);
+        self
+    }
+
+    /// Runs `handler` for actions of type `A` that reach this element: triggered by a
+    /// shortcut while focus is in it, or dispatched with
+    /// [`ViewTree::dispatch`](crate::ViewTree::dispatch). The action stops here.
+    pub fn on_action<A: 'static>(mut self, mut handler: impl FnMut(&A) + 'static) -> Self {
+        self.input.actions.push((
+            TypeId::of::<A>(),
+            Box::new(move |action| {
+                if let Some(action) = action.downcast_ref::<A>() {
+                    handler(action);
+                }
+            }),
+        ));
+        self
+    }
+}

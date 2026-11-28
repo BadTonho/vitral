@@ -150,11 +150,30 @@ impl<T: 'static> Memo<T> {
                 .expect("a memo computes its value when created"))
         })
     }
+
+    /// Like [`Memo::with`], without making the running effect depend on the memo.
+    pub fn with_untracked<R>(self, f: impl FnOnce(&T) -> R) -> R {
+        self.inner.with_untracked(|value| {
+            f(value
+                .as_ref()
+                .expect("a memo computes its value when created"))
+        })
+    }
+
+    /// Whether the scope that owns the memo is still alive.
+    pub fn is_alive(self) -> bool {
+        self.inner.is_alive()
+    }
 }
 
 impl<T: Clone + 'static> Memo<T> {
     /// A copy of the computed value; the running effect depends on it.
     pub fn get(self) -> T {
         self.with(T::clone)
+    }
+
+    /// A copy of the computed value, without making the running effect depend on it.
+    pub fn get_untracked(self) -> T {
+        self.with_untracked(T::clone)
     }
 }

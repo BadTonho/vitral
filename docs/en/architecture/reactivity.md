@@ -16,6 +16,12 @@ Every signal and effect belongs to the scope that was running when it was create
 
 An effect also owns what it creates while running: before each new run, the effects and signals it created in the previous run are disposed. Nested effects therefore never pile up.
 
+## Context
+
+`provide_context(value)` makes a value available to everything created inside the running scope; `use_context::<T>()` finds the nearest one, looking through the scopes around the running one. A value provided again in the same scope replaces the earlier one, and one provided in a nested scope shadows it there. The tree provides the theme, the system preferences and the clipboard this way, which is what `use_theme`, `use_system_preferences` and `use_clipboard` read. Context is found while building, so read it in the view function and move what it returns into event handlers.
+
+`current_scope()` returns the running scope, to run code later with the same owner and context.
+
 ## How the view uses it
 
 ```rust
@@ -23,6 +29,8 @@ text(move || format!("Clicks: {}", count.get()))
 ```
 
 The view function runs once. A property given as a closure becomes an effect that computes the value and stores it in that one element. Changing `count` re-runs only that effect, which updates the text, marks the element for a new measurement and asks for one redraw. Nothing else is rebuilt.
+
+`dynamic` and `for_each` are effects that change an element's children. Each child they build gets its own scope, owned by the element rather than by the effect, so it survives the effect running again: `for_each` keeps a row's scope while its key stays and disposes it, with everything the row created, when the row is removed.
 
 ## Rules that keep it predictable
 

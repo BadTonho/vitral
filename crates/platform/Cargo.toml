@@ -1,6 +1,6 @@
 [package]
 name = "vitral-platform"
-description = "Application windows, input events and embedded webviews for the Vitral UI framework."
+description = "Application windows, input, clipboard and system preferences for the Vitral UI framework."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,9 +11,40 @@ keywords.workspace = true
 categories.workspace = true
 
 [dependencies]
+arboard.workspace = true
 vitral-core.workspace = true
 vitral-reactive.workspace = true
 vitral-render.workspace = true
 vitral-text.workspace = true
+vitral-theme.workspace = true
 vitral-view.workspace = true
 winit.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+arboard = { workspace = true, features = ["wayland-data-control"] }
+zbus.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { workspace = true, features = [
+    "Foundation",
+    "UI",
+    "UI_ViewManagement",
+    "Win32_Graphics_Gdi",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-foundation = { workspace = true, features = ["std", "NSArray", "NSString"] }
+objc2-app-kit = { workspace = true, features = [
+    "std",
+    "NSAccessibility",
+    "NSAppearance",
+    "NSApplication",
+    "NSColor",
+    "NSColorSpace",
+    "NSFont",
+    "NSResponder",
+    "NSWorkspace",
+    "objc2-core-foundation",
+] }
