@@ -13,6 +13,7 @@ cargo build --workspace
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+cargo test -p vitral-widgets --no-default-features
 ```
 
 `cargo test --workspace` includes two workspace checks. `vitral_workspace_is_self_contained` fails when any crate has a `path` dependency outside this repository. `published_crates_ship_the_license_files` fails when a crate that can be published lacks `LICENSE-MIT` or `LICENSE-APACHE`, or its copies differ from the ones at the root: Cargo only packages files inside the crate folder, so each published crate keeps its own copy. The tests need `cargo` available, which is always true when they run through Cargo.
@@ -34,9 +35,14 @@ cargo run -p vitral --example form
 cargo run -p vitral --example notes
 cargo run -p vitral --example log_viewer
 cargo run -p vitral --example themes
+cargo run -p vitral --example gallery
+cargo run -p vitral --example preferences
+cargo run -p vitral --example order_form
+cargo run -p vitral --example dashboard
+cargo run -p vitral --example custom_look
 ```
 
-Things tests cannot cover and that are worth trying by hand: typing with an input method (for example Japanese), the system clipboard with other applications, and changing dark mode, the accent color or the text size in the system settings while an example runs.
+Things tests cannot cover and that are worth trying by hand: typing with an input method (for example Japanese, also in password and number fields), the system clipboard with other applications, and changing dark mode, the accent color, high contrast or the text size in the system settings while an example runs. After changes to components, use `gallery` with only the keyboard, at 100%, 150% and 200% scale, with a screen reader, and open a select near each edge of the window.
 
 The platform code for each system compiles only there. To check the Linux and macOS code from another system, add the targets with `rustup target add x86_64-unknown-linux-gnu aarch64-apple-darwin` and run `cargo clippy --workspace --all-targets --target <target> -- -D warnings`.
 

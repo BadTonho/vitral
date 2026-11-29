@@ -1,7 +1,10 @@
 //! Size, spacing, placement and scrolling.
 
 use super::Element;
-use crate::{handles::ScrollHandle, prop::IntoProp};
+use crate::{
+    handles::ScrollHandle,
+    prop::{IntoProp, Prop},
+};
 use vitral_core::Edges;
 use vitral_layout::{
     Align, Display, Inset, Justify, LayoutStyle, Length, Overflow, Position, Track,
@@ -25,42 +28,113 @@ impl ScrollAxes {
     }
 }
 
-impl Element {
-    // ---- size ---------------------------------------------------------------------------
+/// A change to a layout style computed by a reactive property.
+pub(crate) type LayoutEdit = Box<dyn FnOnce(&mut LayoutStyle)>;
 
-    pub fn width(mut self, width: impl Into<Length>) -> Self {
-        self.layout.width = width.into();
+/// Which layout properties a reactive one sets, so a later value replaces it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LayoutField {
+    Width,
+    Height,
+    MinWidth,
+    MinHeight,
+    MaxWidth,
+    MaxHeight,
+    Padding,
+    Margin,
+    RowGap,
+    ColumnGap,
+    Grow,
+    Shrink,
+    Basis,
+    Inset,
+}
+
+pub(crate) struct LayoutBinding {
+    fields: &'static [LayoutField],
+    pub compute: Box<dyn Fn() -> LayoutEdit>,
+}
+
+impl Element {
+    /// Stores a layout property: a value at once, a closure as a reactive binding.
+    fn layout_prop<T: 'static>(
+        mut self,
+        fields: &'static [LayoutField],
+        prop: Prop<T>,
+        set: fn(&mut LayoutStyle, T),
+    ) -> Self {
+        // A value set later wins over a closure set earlier for the same property.
+        for binding in &mut self.layout_bindings {
+            if binding.fields.iter().all(|field| fields.contains(field)) {
+                binding.fields = &[];
+            }
+        }
+        self.layout_bindings
+            .retain(|binding| !binding.fields.is_empty());
+        match prop {
+            Prop::Static(value) => set(&mut self.layout, value),
+            Prop::Dynamic(compute) => self.layout_bindings.push(LayoutBinding {
+                fields,
+                compute: Box::new(move || {
+                    let value = compute();
+                    Box::new(move |style| set(style, value))
+                }),
+            }),
+        }
         self
     }
 
-    pub fn height(mut self, height: impl Into<Length>) -> Self {
-        self.layout.height = height.into();
-        self
+    // ---- size ---------------------------------------------------------------------------
+
+    pub fn width(self, width: impl IntoProp<Length>) -> Self {
+        self.layout_prop(&[LayoutField::Width], width.into_prop(), |style, value| {
+            style.width = value
+        })
+    }
+
+    pub fn height(self, height: impl IntoProp<Length>) -> Self {
+        self.layout_prop(
+            &[LayoutField::Height],
+            height.into_prop(),
+            |style, value| style.height = value,
+        )
     }
 
     /// Sets the width and height.
-    pub fn size(self, width: impl Into<Length>, height: impl Into<Length>) -> Self {
+    pub fn size(self, width: impl IntoProp<Length>, height: impl IntoProp<Length>) -> Self {
         self.width(width).height(height)
     }
 
-    pub fn min_width(mut self, width: impl Into<Length>) -> Self {
-        self.layout.min_width = width.into();
-        self
+    pub fn min_width(self, width: impl IntoProp<Length>) -> Self {
+        self.layout_prop(
+            &[LayoutField::MinWidth],
+            width.into_prop(),
+            |style, value| style.min_width = value,
+        )
     }
 
-    pub fn min_height(mut self, height: impl Into<Length>) -> Self {
-        self.layout.min_height = height.into();
-        self
+    pub fn min_height(self, height: impl IntoProp<Length>) -> Self {
+        self.layout_prop(
+            &[LayoutField::MinHeight],
+            height.into_prop(),
+            |style, value| style.min_height = value,
+        )
     }
 
-    pub fn max_width(mut self, width: impl Into<Length>) -> Self {
-        self.layout.max_width = width.into();
-        self
+    pub fn max_width(self, width: impl IntoProp<Length>) -> Self {
+        self.layout_prop(
+            &[LayoutField::MaxWidth],
+            width.into_prop(),
+            |style, value| style.max_width = value,
+        )
     }
 
-    pub fn max_height(mut self, height: impl Into<Length>) -> Self {
-        self.layout.max_height = height.into();
-        self
+    pub fn max_height(self, height: impl IntoProp<Length>) -> Self {
+        self.layout_prop(
+            &[LayoutField::MaxHeight],
+            height.into_prop(),
+            |style, value| style.max_height = value,
+        )
     }
 
     /// Width divided by height, used when only one of them is known.
@@ -72,52 +146,72 @@ impl Element {
     // ---- spacing ------------------------------------------------------------------------
 
     /// Space between the element's edge and its content.
-    pub fn padding(mut self, padding: impl Into<Edges>) -> Self {
-        self.layout.padding = padding.into();
-        self
+    pub fn padding(self, padding: impl IntoProp<Edges>) -> Self {
+        self.layout_prop(
+            &[LayoutField::Padding],
+            padding.into_prop(),
+            |style, value| style.padding = value,
+        )
     }
 
     /// Space around the element.
-    pub fn margin(mut self, margin: impl Into<Edges>) -> Self {
-        self.layout.margin = margin.into();
-        self
+    pub fn margin(self, margin: impl IntoProp<Edges>) -> Self {
+        self.layout_prop(
+            &[LayoutField::Margin],
+            margin.into_prop(),
+            |style, value| style.margin = value,
+        )
     }
 
     /// Space between children, in both directions.
-    pub fn gap(mut self, gap: f32) -> Self {
-        self.layout.row_gap = gap;
-        self.layout.column_gap = gap;
-        self
+    pub fn gap(self, gap: impl IntoProp<f32>) -> Self {
+        self.layout_prop(
+            &[LayoutField::RowGap, LayoutField::ColumnGap],
+            gap.into_prop(),
+            |style, value| {
+                style.row_gap = value;
+                style.column_gap = value;
+            },
+        )
     }
 
-    pub fn row_gap(mut self, gap: f32) -> Self {
-        self.layout.row_gap = gap;
-        self
+    pub fn row_gap(self, gap: impl IntoProp<f32>) -> Self {
+        self.layout_prop(&[LayoutField::RowGap], gap.into_prop(), |style, value| {
+            style.row_gap = value
+        })
     }
 
-    pub fn column_gap(mut self, gap: f32) -> Self {
-        self.layout.column_gap = gap;
-        self
+    pub fn column_gap(self, gap: impl IntoProp<f32>) -> Self {
+        self.layout_prop(
+            &[LayoutField::ColumnGap],
+            gap.into_prop(),
+            |style, value| style.column_gap = value,
+        )
     }
 
     // ---- placement ----------------------------------------------------------------------
 
     /// How much of the parent's free space this element takes, relative to its siblings.
-    pub fn grow(mut self, grow: f32) -> Self {
-        self.layout.grow = grow;
-        self
+    pub fn grow(self, grow: impl IntoProp<f32>) -> Self {
+        self.layout_prop(&[LayoutField::Grow], grow.into_prop(), |style, value| {
+            style.grow = value
+        })
     }
 
     /// How much this element gives up when space is short, relative to its siblings.
-    pub fn shrink(mut self, shrink: f32) -> Self {
-        self.layout.shrink = shrink;
-        self
+    pub fn shrink(self, shrink: impl IntoProp<f32>) -> Self {
+        self.layout_prop(
+            &[LayoutField::Shrink],
+            shrink.into_prop(),
+            |style, value| style.shrink = value,
+        )
     }
 
     /// The starting size along the parent's main axis, before growing or shrinking.
-    pub fn basis(mut self, basis: impl Into<Length>) -> Self {
-        self.layout.basis = basis.into();
-        self
+    pub fn basis(self, basis: impl IntoProp<Length>) -> Self {
+        self.layout_prop(&[LayoutField::Basis], basis.into_prop(), |style, value| {
+            style.basis = value
+        })
     }
 
     /// Placement of the children across the main axis.
@@ -159,14 +253,16 @@ impl Element {
 
     /// Takes the element out of its parent's flow and places it at `inset` from the
     /// parent's edges. Sides left as `None` are free.
-    pub fn absolute(mut self, inset: Inset) -> Self {
+    pub fn absolute(mut self, inset: impl IntoProp<Inset>) -> Self {
         self.layout.position = Position::Absolute;
-        self.layout.inset = inset;
-        self
+        self.layout_prop(&[LayoutField::Inset], inset.into_prop(), |style, value| {
+            style.inset = value
+        })
     }
 
     /// Replaces every layout property at once, for cases the methods above do not cover.
     pub fn layout(mut self, layout: LayoutStyle) -> Self {
+        self.layout_bindings.clear();
         self.layout = layout;
         self
     }

@@ -1,16 +1,20 @@
 //! The elements of a live tree and the state the tree keeps between events.
 
-use super::{ElementId, ViewError};
+use super::{ElementId, ViewError, overlay::OverlayState};
 use crate::{
     action::Keymap,
-    builder::{FocusOptions, Handlers, InputHandlers, ScrollAxes, TextHandler},
+    builder::{
+        Fit, FocusOptions, Handlers, InputHandlers, ScrollAxes, TextHandler, TextStyleParts,
+    },
+    control::{ElementRef, SharedControl},
     event::{CursorIcon, KeyEvent, Modifiers, MouseButton},
     handles::{Interaction, ScrollHandle, ScrollMetrics},
+    semantics::{Role, SemanticData},
     services::{Clipboard, Clock},
 };
 use slotmap::SlotMap;
 use std::{cell::RefCell, rc::Rc, time::Duration};
-use vitral_core::{Color, Point, Shadow, Size};
+use vitral_core::{Bitmap, Color, Outline, Point, Shadow, Size};
 use vitral_layout::{Display, LayoutStyle, LayoutTree};
 use vitral_reactive::Signal;
 use vitral_render::BoxPaint;
@@ -18,15 +22,19 @@ use vitral_text::{EditBuffer, TextStyle, TextSystem};
 use vitral_theme::{InteractionState, Theme};
 
 pub(crate) type Shared = Rc<RefCell<Inner>>;
+pub(crate) type SharedTextHandler = Rc<RefCell<TextHandler>>;
 pub(crate) type Task = Box<dyn FnOnce()>;
 
 /// An editable text element.
 pub(crate) struct EditorState {
     pub buffer: EditBuffer,
     pub value: Signal<String>,
+    /// The resolved text style of the element.
     pub style: TextStyle,
-    pub color: Option<Color>,
     pub read_only: bool,
+    pub placeholder: String,
+    /// Shared so it can be called after the tree is released.
+    pub on_change: Option<SharedTextHandler>,
     pub on_submit: Option<TextHandler>,
     /// The horizontal position kept while moving up and down through lines.
     pub preferred_x: Option<f32>,
@@ -36,13 +44,52 @@ pub(crate) struct EditorState {
     pub activity: Duration,
 }
 
+/// An image element.
+pub(crate) struct ImageState {
+    /// `None` only while the element is being built.
+    pub bitmap: Option<Bitmap>,
+    pub fit: Fit,
+    pub density: f32,
+}
+
+impl ImageState {
+    /// The image's size in logical pixels.
+    pub fn natural_size(&self) -> Size {
+        self.bitmap.as_ref().map_or(Size::default(), |bitmap| {
+            Size::new(
+                bitmap.width() as f32 / self.density,
+                bitmap.height() as f32 / self.density,
+            )
+        })
+    }
+
+    /// The size for layout: the natural one, or, when one side is already decided, the
+    /// other side keeping the image's shape. It is made narrower to fit the room offered.
+    pub fn measure(&self, width: Option<f32>, height: Option<f32>, max_width: Option<f32>) -> Size {
+        let natural = self.natural_size();
+        if natural.is_empty() {
+            return natural;
+        }
+        let ratio = natural.width / natural.height;
+        match (width, height) {
+            (Some(width), Some(height)) => Size::new(width, height),
+            (Some(width), None) => Size::new(width, width / ratio),
+            (None, Some(height)) => Size::new(height * ratio, height),
+            (None, None) => {
+                let width = max_width
+                    .filter(|max| *max > 0.0)
+                    .map_or(natural.width, |max| natural.width.min(max));
+                Size::new(width, width / ratio)
+            }
+        }
+    }
+}
+
 pub(crate) enum NodeKind {
     Container,
-    Text {
-        content: String,
-        style: TextStyle,
-        color: Option<Color>,
-    },
+    Text { content: String },
+    Stroke { points: [Point; 3], width: f32 },
+    Image(Box<ImageState>),
     Editor(Box<EditorState>),
 }
 
@@ -60,6 +107,13 @@ pub(crate) struct Node {
     pub disabled: bool,
     pub paint: BoxPaint,
     pub shadow: Option<Shadow>,
+    pub outline: Option<Outline>,
+    /// The color of this element's text, passed on to the elements inside it.
+    pub color: Option<Color>,
+    /// What the style of this element's text is made of.
+    pub text_parts: TextStyleParts,
+    /// The resolved style, which the elements inside inherit.
+    pub text_style: TextStyle,
     pub clip: bool,
     pub cursor: Option<CursorIcon>,
     pub parent: Option<ElementId>,
@@ -68,14 +122,25 @@ pub(crate) struct Node {
     pub input: InputHandlers,
     pub bindings: Vec<crate::action::KeyBinding>,
     pub focus: FocusOptions,
+    pub group_current: bool,
+    pub control: Option<SharedControl>,
+    pub element_ref: Option<ElementRef>,
     pub interaction: Option<Interaction>,
+    pub semantic_role: Option<Role>,
+    pub semantics: SemanticData,
+    pub semantics_hidden: bool,
     pub scroll: Option<ScrollNode>,
+    /// Set on the root of an open overlay.
+    pub overlay: Option<OverlayState>,
 }
 
 impl Node {
     /// Whether the node's size comes from its content, measured by the text system.
     pub fn is_measured(&self) -> bool {
-        matches!(self.kind, NodeKind::Text { .. } | NodeKind::Editor(_))
+        matches!(
+            self.kind,
+            NodeKind::Text { .. } | NodeKind::Editor(_) | NodeKind::Image(_)
+        )
     }
 
     /// The layout style with `hidden` applied.
@@ -108,6 +173,8 @@ pub(crate) enum Change {
     Paint,
     Layout,
     Measure,
+    /// The text style changed, for the element and what inherits it.
+    Restyle,
 }
 
 /// Recent presses, to count double and triple clicks.
@@ -141,6 +208,8 @@ impl ClickTracker {
 /// What a held button is dragging.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Drag {
+    /// A control that captured the pointer.
+    Capture { id: ElementId },
     /// Selecting text in an editor, by grapheme, word (double click) or line (triple click),
     /// keeping the unit pressed first selected.
     Select {
@@ -165,6 +234,12 @@ pub(crate) enum SelectUnit {
 
 pub(crate) struct Inner {
     pub nodes: SlotMap<ElementId, Node>,
+    /// The roots of the open overlays, the topmost last.
+    pub overlays: Vec<ElementId>,
+    /// The button whose release is ignored because its press only closed an overlay.
+    pub swallowed: Option<MouseButton>,
+    /// An element to scroll into view after the next layout.
+    pub reveal_focus: Option<ElementId>,
     pub layout: LayoutTree<ElementId>,
     pub text: Rc<RefCell<TextSystem>>,
     pub root: Option<ElementId>,
@@ -173,8 +248,8 @@ pub(crate) struct Inner {
     pub laid_out_size: Option<Size>,
     /// The element under the pointer and its ancestors, deepest first.
     pub hovered: Vec<ElementId>,
-    /// The element pressed for a click and the button, until it is released.
-    pub pressed: Option<(ElementId, MouseButton)>,
+    /// The element the left button was pressed on for a click, until it is released.
+    pub pressed: Option<ElementId>,
     /// The elements whose interaction shows them pressed.
     pub pressed_chain: Vec<ElementId>,
     pub focused: Option<ElementId>,
@@ -188,6 +263,8 @@ pub(crate) struct Inner {
     pub pending_chord: Vec<KeyEvent>,
     pub keymap: Keymap,
     pub defaults: Keymap,
+    /// The key whose shortcut is being dispatched, passed to controls with their actions.
+    pub shortcut_key: Option<KeyEvent>,
     pub theme: Theme,
     pub themes: crate::theming::ThemeContext,
     pub clock: Rc<dyn Clock>,
@@ -222,7 +299,36 @@ impl Inner {
                 self.layout.mark_dirty(id);
                 self.needs_layout = true;
             }
+            Change::Restyle => self.restyle(id),
         }
+    }
+
+    /// Resolves the text style of `id` and of everything that inherits it.
+    pub fn restyle(&mut self, id: ElementId) {
+        let inherited = self
+            .nodes
+            .get(id)
+            .and_then(|node| node.parent)
+            .and_then(|parent| self.nodes.get(parent))
+            .map(|parent| parent.text_style.clone())
+            .unwrap_or_default();
+        let mut stack = vec![(id, inherited)];
+        while let Some((current, inherited)) = stack.pop() {
+            let Some(node) = self.nodes.get_mut(current) else {
+                continue;
+            };
+            let resolved = node.text_parts.resolve(&inherited);
+            node.text_style = resolved.clone();
+            if let NodeKind::Editor(editor) = &mut node.kind {
+                editor.style = resolved.clone();
+            }
+            stack.extend(node.children.iter().map(|child| (*child, resolved.clone())));
+            if node.is_measured() {
+                self.layout.mark_dirty(current);
+                self.needs_layout = true;
+            }
+        }
+        self.needs_paint = true;
     }
 
     /// `id` and its ancestors, from `id` up to the root.
@@ -244,6 +350,32 @@ impl Inner {
         self.ancestors(id)
             .iter()
             .any(|ancestor| self.nodes.get(*ancestor).is_some_and(|node| node.disabled))
+    }
+
+    /// Shows no element pressed any more.
+    pub fn release_pressed(&mut self) {
+        for id in std::mem::take(&mut self.pressed_chain) {
+            self.update_interaction(id, |state, value| state.pressed = value, false);
+        }
+    }
+
+    /// Reports to the interaction handles of `id` and everything inside it whether they are
+    /// disabled, by themselves or by an element around them.
+    pub fn refresh_disabled(&mut self, id: ElementId) {
+        let inherited = self
+            .nodes
+            .get(id)
+            .and_then(|node| node.parent)
+            .is_some_and(|parent| self.is_disabled(parent));
+        let mut stack = vec![(id, inherited)];
+        while let Some((current, inherited)) = stack.pop() {
+            let Some(node) = self.nodes.get(current) else {
+                continue;
+            };
+            let disabled = inherited || node.disabled;
+            stack.extend(node.children.iter().map(|child| (*child, disabled)));
+            self.update_interaction(current, |state, value| state.disabled = value, disabled);
+        }
     }
 
     /// The view's top element and the internal root around it, which receive keys and

@@ -2,19 +2,34 @@
 
 use super::{
     ElementId, ViewError,
+    control::cancel_capture,
     focus::set_focus,
-    node::{Change, EditorState, Node, NodeKind, ScrollNode, Shared, set_later, settle},
+    node::{
+        Change, Drag, EditorState, ImageState, Node, NodeKind, ScrollNode, Shared, set_later,
+        settle,
+    },
+    overlay,
 };
 use crate::{
-    builder::{Element, Kind},
+    builder::{Element, Kind, LayoutEdit},
     handles::{FocusRequest, FocusState, ScrollMetrics},
     prop::Prop,
+    semantics::SemanticEdit,
 };
-use std::rc::{Rc, Weak};
+use std::{
+    cell::RefCell,
+    rc::{Rc, Weak},
+};
 use vitral_layout::Overflow;
 use vitral_reactive::{Scope, current_scope, effect, untrack};
 use vitral_render::BoxPaint;
 use vitral_text::EditBuffer;
+
+/// What stands for each character of a password.
+const PASSWORD_MASK: char = '\u{2022}';
+
+/// The width of a stroke without one of its own.
+const DEFAULT_STROKE_WIDTH: f32 = 2.0;
 
 /// A child built by a [`ChildrenBuilder`]: its element and the scope that owns its effects.
 pub(crate) struct ChildSlot {
@@ -77,19 +92,33 @@ fn build_in_scope(tree: &Shared, element: Element, parent: Option<ElementId>) ->
     let Element {
         kind,
         mut layout,
+        layout_bindings,
         background,
         border,
         corners,
         shadow,
         hidden,
         disabled,
-        text_style,
+        outline,
+        stroke_width,
+        fit,
+        pixel_density,
+        text: text_parts,
+        text_base,
+        text_bindings,
         text_color,
         clip,
         cursor,
         scroll,
         focus,
+        group_current,
+        control,
+        element_ref,
         interaction,
+        semantic_role,
+        semantic_properties,
+        semantics_hidden,
+        overlay: attached,
         children,
         handlers,
         input,
@@ -109,16 +138,31 @@ fn build_in_scope(tree: &Shared, element: Element, parent: Option<ElementId>) ->
     }
 
     let mut content = None;
+    let mut points = None;
+    let mut image = None;
     let mut editor_spec = None;
     let mut children_fn = None;
     let node_kind = match kind {
         Kind::Container => NodeKind::Container,
+        Kind::Image(source) => {
+            image = Some(source);
+            NodeKind::Image(Box::new(ImageState {
+                bitmap: None,
+                fit,
+                density: pixel_density,
+            }))
+        }
+        Kind::Stroke(path) => {
+            points = Some(path);
+            NodeKind::Stroke {
+                points: [Default::default(); 3],
+                width: DEFAULT_STROKE_WIDTH,
+            }
+        }
         Kind::Text(text) => {
             content = Some(text);
             NodeKind::Text {
                 content: String::new(),
-                style: text_style.clone(),
-                color: None,
             }
         }
         Kind::Editor(spec) => {
@@ -128,18 +172,24 @@ fn build_in_scope(tree: &Shared, element: Element, parent: Option<ElementId>) ->
             } else {
                 EditBuffer::new(text)
             };
+            let mut buffer = buffer;
+            buffer.set_max_length(spec.max_length);
+            if let Some(filter) = spec.filter {
+                buffer.set_filter(filter);
+            }
             let editor = EditorState {
                 buffer,
                 value: spec.value,
-                style: text_style.clone(),
-                color: None,
+                style: Default::default(),
                 read_only: false,
+                placeholder: String::new(),
+                on_change: spec.on_change.map(|handler| Rc::new(RefCell::new(handler))),
                 on_submit: spec.on_submit,
                 preferred_x: None,
                 scroll_x: 0.0,
                 activity: tree.borrow().now(),
             };
-            editor_spec = Some((spec.value, spec.read_only));
+            editor_spec = Some((spec.value, spec.read_only, spec.password, spec.placeholder));
             NodeKind::Editor(Box::new(editor))
         }
         Kind::Children(build_children) => {
@@ -175,23 +225,86 @@ fn build_in_scope(tree: &Shared, element: Element, parent: Option<ElementId>) ->
             disabled: false,
             paint: BoxPaint::default(),
             shadow: None,
+            outline: None,
+            color: None,
+            text_parts,
+            text_style: Default::default(),
             clip: clip || scroll_node.is_some(),
-            cursor,
+            cursor: None,
             parent,
             children: Vec::new(),
             handlers,
             input,
             bindings,
             focus,
+            group_current: false,
+            control,
+            element_ref,
             interaction,
+            semantic_role,
+            semantics: Default::default(),
+            semantics_hidden,
             scroll: scroll_node,
+            overlay: None,
         };
         let (style, measured) = (node.effective_layout(), node.is_measured());
         let id = inner.nodes.insert(node);
         inner.layout.set_node(id, &style, measured);
+        inner.restyle(id);
+        // An element added inside a disabled one is disabled from the start.
+        if inner.is_disabled(id) {
+            inner.update_interaction(id, |state, value| state.disabled = value, true);
+        }
         id
     };
 
+    if let Some(element_ref) = element_ref {
+        element_ref.id.set(Some(id));
+    }
+    if let Some(current) = group_current {
+        bind(tree, id, current, |node, value| {
+            node.group_current = value;
+            Change::Paint
+        });
+    }
+    for property in semantic_properties {
+        // Repainting tells the platform that what assistive technologies see changed.
+        bind(tree, id, property, |node, edit: SemanticEdit| {
+            edit(&mut node.semantics);
+            Change::Paint
+        });
+    }
+    if let Some(image) = image {
+        bind(tree, id, image, |node, value| {
+            let NodeKind::Image(state) = &mut node.kind else {
+                return Change::Paint;
+            };
+            let before = state.natural_size();
+            state.bitmap = Some(value);
+            // Another image of the same size only needs drawing.
+            if state.natural_size() == before {
+                Change::Paint
+            } else {
+                Change::Measure
+            }
+        });
+    }
+    if let Some(points) = points {
+        bind(tree, id, points, |node, value| {
+            if let NodeKind::Stroke { points, .. } = &mut node.kind {
+                *points = value;
+            }
+            Change::Paint
+        });
+    }
+    if let Some(stroke_width) = stroke_width {
+        bind(tree, id, stroke_width, |node, value| {
+            if let NodeKind::Stroke { width, .. } = &mut node.kind {
+                *width = value;
+            }
+            Change::Paint
+        });
+    }
     if let Some(content) = content {
         bind(tree, id, content, |node, value| {
             if let NodeKind::Text { content, .. } = &mut node.kind {
@@ -202,11 +315,42 @@ fn build_in_scope(tree: &Shared, element: Element, parent: Option<ElementId>) ->
     }
     if let Some(color) = text_color {
         bind(tree, id, color, |node, value| {
-            match &mut node.kind {
-                NodeKind::Text { color, .. } => *color = Some(value),
-                NodeKind::Editor(editor) => editor.color = Some(value),
-                NodeKind::Container => {}
-            }
+            node.color = Some(value);
+            Change::Paint
+        });
+    }
+    for binding in layout_bindings {
+        bind(
+            tree,
+            id,
+            Prop::Dynamic(binding.compute),
+            |node, edit: LayoutEdit| {
+                edit(&mut node.layout);
+                Change::Layout
+            },
+        );
+    }
+    if let Some(base) = text_base {
+        bind(tree, id, base, |node, value| {
+            node.text_parts.base = Some(value);
+            Change::Restyle
+        });
+    }
+    for (_, binding) in text_bindings {
+        bind(tree, id, binding, |node, value| {
+            node.text_parts.set(value);
+            Change::Restyle
+        });
+    }
+    if let Some(cursor) = cursor {
+        bind(tree, id, cursor, |node, value| {
+            node.cursor = Some(value);
+            Change::Paint
+        });
+    }
+    if let Some(outline) = outline {
+        bind(tree, id, outline, |node, value| {
+            node.outline = value;
             Change::Paint
         });
     }
@@ -243,7 +387,23 @@ fn build_in_scope(tree: &Shared, element: Element, parent: Option<ElementId>) ->
     if let Some(disabled) = disabled {
         bind_disabled(tree, id, disabled);
     }
-    if let Some((value, read_only)) = editor_spec {
+    if let Some((value, read_only, password, placeholder)) = editor_spec {
+        if let Some(password) = password {
+            bind(tree, id, password, |node, value| {
+                if let Some(editor) = node.editor_mut() {
+                    editor.buffer.set_mask(value.then_some(PASSWORD_MASK));
+                }
+                Change::Measure
+            });
+        }
+        if let Some(placeholder) = placeholder {
+            bind(tree, id, placeholder, |node, value| {
+                if let Some(editor) = node.editor_mut() {
+                    editor.placeholder = value;
+                }
+                Change::Measure
+            });
+        }
         if let Some(read_only) = read_only {
             bind(tree, id, read_only, |node, value| {
                 if let Some(editor) = node.editor_mut() {
@@ -313,6 +473,9 @@ fn build_in_scope(tree: &Shared, element: Element, parent: Option<ElementId>) ->
             node.children = child_ids;
         }
     }
+    if let Some(attached) = attached {
+        overlay::attach(tree, id, *attached);
+    }
     id
 }
 
@@ -348,11 +511,18 @@ fn bind_disabled(tree: &Shared, id: ElementId, prop: Prop<bool>) {
             node.disabled = value;
             Change::Paint
         });
-        inner.update_interaction(id, |state, value| state.disabled = value, disabled);
+        inner.refresh_disabled(id);
+        let captor_disabled = matches!(
+            inner.drag,
+            Some(Drag::Capture { id: captor }) if inner.is_disabled(captor)
+        );
         let focus_inside = inner
             .focused
             .is_some_and(|focused| inner.ancestors(focused).contains(&id));
         drop(inner);
+        if captor_disabled {
+            cancel_capture(tree);
+        }
         if disabled && focus_inside {
             set_focus(tree, None, false);
         }
@@ -401,7 +571,27 @@ pub(crate) fn remove_subtree(tree: &Shared, id: ElementId) {
     let parent = inner.nodes.get(id).and_then(|node| node.parent);
     let mut stack = vec![id];
     let mut removed = Vec::new();
-    while let Some(current) = stack.pop() {
+    loop {
+        let Some(current) = stack.pop() else {
+            // What floats from a removed element goes with it.
+            let orphans: Vec<ElementId> = inner
+                .overlays
+                .iter()
+                .copied()
+                .filter(|overlay| {
+                    inner
+                        .nodes
+                        .get(*overlay)
+                        .and_then(|node| node.parent)
+                        .is_some_and(|owner| removed.contains(&owner))
+                })
+                .collect();
+            if orphans.is_empty() {
+                break;
+            }
+            stack.extend(orphans);
+            continue;
+        };
         if let Some(node) = inner.nodes.remove(current) {
             stack.extend(node.children.iter().copied());
             inner.layout.remove(current);
@@ -409,6 +599,12 @@ pub(crate) fn remove_subtree(tree: &Shared, id: ElementId) {
                 && inner.focused == Some(current)
             {
                 inner.defer(set_later(handle.state, FocusState::default()));
+            }
+            if let Some(element_ref) = node.element_ref
+                && element_ref.id.is_alive()
+                && element_ref.id.get_untracked() == Some(current)
+            {
+                inner.defer(set_later(element_ref.id, None));
             }
             removed.push(current);
         }
@@ -422,13 +618,15 @@ pub(crate) fn remove_subtree(tree: &Shared, id: ElementId) {
             inner.layout.set_children(parent, &remaining);
         }
     }
+    inner.overlays.retain(|overlay| !removed.contains(overlay));
+    inner.sync_root_children();
     inner.hovered.retain(|hovered| !removed.contains(hovered));
     inner
         .pressed_chain
         .retain(|pressed| !removed.contains(pressed));
     if inner
         .pressed
-        .is_some_and(|(pressed, _)| removed.contains(&pressed))
+        .is_some_and(|pressed| removed.contains(&pressed))
     {
         inner.pressed = None;
     }
@@ -440,8 +638,9 @@ pub(crate) fn remove_subtree(tree: &Shared, id: ElementId) {
         inner.focus_visible = false;
     }
     let drag_removed = match inner.drag {
-        Some(super::node::Drag::Select { editor, .. }) => removed.contains(&editor),
-        Some(super::node::Drag::Thumb { scroll, .. }) => removed.contains(&scroll),
+        Some(Drag::Capture { id }) => removed.contains(&id),
+        Some(Drag::Select { editor, .. }) => removed.contains(&editor),
+        Some(Drag::Thumb { scroll, .. }) => removed.contains(&scroll),
         None => false,
     };
     if drag_removed {

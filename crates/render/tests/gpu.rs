@@ -4,7 +4,7 @@
 //! `VITRAL_REQUIRE_GPU=1` to make a missing adapter fail instead; CI does this where an adapter
 //! is known to exist, so a skip there never passes silently.
 
-use vitral_core::{Border, Color, Corners, Point, Rect, Shadow};
+use vitral_core::{Bitmap, Border, Color, Corners, Point, Rect, Shadow};
 use vitral_render::{BoxPaint, Image, Renderer, Scene};
 use vitral_text::{TextStyle, TextSystem};
 
@@ -73,6 +73,87 @@ fn rounded_boxes_borders_and_clipping() {
     assert!(close(at(10, 62), [0, 255, 0, 255]), "inside the clip");
     assert!(close(at(40, 62), [255, 255, 255, 255]), "outside the clip");
     assert!(close(at(10, 57), [255, 255, 255, 255]), "above the clip");
+}
+
+#[test]
+fn strokes_are_solid_along_their_segments_and_round_at_the_ends() {
+    let mut scene = Scene::new();
+    scene.draw_stroke(
+        [
+            Point::new(8.0, 32.0),
+            Point::new(32.0, 32.0),
+            Point::new(32.0, 56.0),
+        ],
+        8.0,
+        Color::rgba(0.0, 0.0, 0.0, 0.5),
+    );
+    let Some(image) = render(&scene, &mut text_system(), 64, 1.0) else {
+        return;
+    };
+    let at = |x, y| image.pixel(x, y).unwrap();
+    // Half-transparent black over white, the same at the joint as elsewhere.
+    let half = at(20, 32);
+    assert!(half[0].abs_diff(128) <= 3, "{half:?}");
+    assert!(close(at(31, 31), half), "the joint is not blended twice");
+    assert!(close(at(32, 45), half), "the second segment");
+    assert!(close(at(5, 32), half), "the round end");
+    assert!(close(at(3, 28), [255, 255, 255, 255]), "past the end");
+    assert!(close(at(20, 44), [255, 255, 255, 255]), "away from both");
+}
+
+#[test]
+fn images_keep_their_colors_order_corners_and_alpha() {
+    // Left half opaque red, right half half-transparent blue.
+    let mut pixels = Vec::new();
+    for _ in 0..4 {
+        for x in 0..4 {
+            if x < 2 {
+                pixels.extend_from_slice(&[255, 0, 0, 255]);
+            } else {
+                pixels.extend_from_slice(&[0, 0, 255, 128]);
+            }
+        }
+    }
+    let image = Bitmap::from_rgba8(4, 4, pixels).expect("valid");
+    let green = Bitmap::from_rgba8(1, 1, vec![0, 255, 0, 255]).expect("valid");
+    let all = Rect::new(0.0, 0.0, 1.0, 1.0);
+    let mut scene = Scene::new();
+    scene.draw_image(
+        Rect::new(8.0, 8.0, 48.0, 48.0),
+        Corners::all(16.0),
+        image.clone(),
+        all,
+    );
+    // Drawn after, so over the first image.
+    scene.draw_image(
+        Rect::new(40.0, 40.0, 8.0, 8.0),
+        Corners::default(),
+        green,
+        all,
+    );
+    // Only the right half of the image.
+    scene.draw_image(
+        Rect::new(0.0, 0.0, 8.0, 8.0),
+        Corners::default(),
+        image,
+        Rect::new(0.75, 0.0, 0.25, 1.0),
+    );
+    let Some(rendered) = render(&scene, &mut text_system(), 64, 1.0) else {
+        return;
+    };
+    let at = |x, y| rendered.pixel(x, y).unwrap();
+    assert!(close(at(18, 32), [255, 0, 0, 255]), "{:?}", at(18, 32));
+    let blended = at(50, 20);
+    assert!(
+        blended[0].abs_diff(127) <= 3 && blended[2] >= 250,
+        "{blended:?}"
+    );
+    assert!(close(at(44, 44), [0, 255, 0, 255]), "painting order");
+    assert!(close(at(9, 9), [255, 255, 255, 255]), "rounded corner");
+    assert!(
+        at(4, 4)[2] >= 250 && at(4, 4)[0].abs_diff(127) <= 3,
+        "cropped"
+    );
 }
 
 #[test]

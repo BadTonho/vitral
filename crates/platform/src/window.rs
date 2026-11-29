@@ -7,7 +7,7 @@ use vitral_render::{Renderer, WindowSurface};
 use vitral_view::{CursorIcon, Modifiers, ViewTree};
 use winit::{
     dpi::{LogicalPosition, LogicalSize},
-    window::{Window, WindowAttributes},
+    window::{ImePurpose, Window, WindowAttributes},
 };
 
 /// How a window opens.
@@ -71,6 +71,9 @@ impl WindowOptions {
 /// A window, its renderer and its tree, plus what was last told to the system about it.
 pub(crate) struct OpenWindow {
     pub window: Arc<Window>,
+    /// The connection to the system's accessibility interfaces.
+    pub adapter: accesskit_winit::Adapter,
+    pub accessibility: vitral_a11y::AccessibilityTree,
     pub renderer: Renderer,
     pub surface: WindowSurface,
     pub tree: ViewTree,
@@ -78,6 +81,8 @@ pub(crate) struct OpenWindow {
     pub cursor: Point,
     pub modifiers: Modifiers,
     pub ime_allowed: bool,
+    /// Whether the input method was told it is typing a password.
+    pub ime_password: bool,
     pub ime_area: Option<Rect>,
     pub cursor_icon: CursorIcon,
     /// When the tree asked to be drawn again, such as for the caret blink.
@@ -91,6 +96,26 @@ impl OpenWindow {
 
     pub fn logical_size(&self) -> Size {
         logical_size(self.window.inner_size(), self.scale())
+    }
+
+    /// Tells assistive technologies what the window shows: everything when `full`, else
+    /// what changed. The tree is only listed while one of them is listening.
+    pub fn describe(&mut self, full: bool) {
+        let scale = self.scale();
+        let Self {
+            adapter,
+            accessibility,
+            tree,
+            ..
+        } = self;
+        adapter.update_if_active(|| {
+            let semantics = tree.semantics();
+            if full {
+                accessibility.full_update(&semantics, scale)
+            } else {
+                accessibility.update(&semantics, scale)
+            }
+        });
     }
 
     /// The color to clear the window with.
@@ -107,6 +132,15 @@ impl OpenWindow {
             self.ime_allowed = allowed;
             self.window.set_ime_allowed(allowed);
             self.ime_area = None;
+        }
+        let password = allowed && self.tree.ime_is_password();
+        if password != self.ime_password {
+            self.ime_password = password;
+            self.window.set_ime_purpose(if password {
+                ImePurpose::Password
+            } else {
+                ImePurpose::Normal
+            });
         }
         if allowed {
             let area = self.tree.ime_cursor_area();

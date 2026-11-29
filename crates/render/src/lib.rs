@@ -1,7 +1,8 @@
 //! Drawing for the Vitral UI framework.
 //!
 //! A [`Scene`] lists what to draw, in order: boxes with rounded corners and borders, soft
-//! shadows and text, each optionally clipped to a rectangle. A [`Renderer`] draws a scene with
+//! shadows, lines through three points, images and text, each optionally clipped to a
+//! rectangle. A [`Renderer`] draws a scene with
 //! `wgpu`, either into a window ([`WindowSurface`]) or into an [`Image`] in memory, which is
 //! how tests check the result without a window.
 //!
@@ -10,6 +11,7 @@
 
 mod atlas;
 mod gpu;
+mod images;
 mod instance;
 mod scene;
 

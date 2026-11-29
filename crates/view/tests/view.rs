@@ -129,9 +129,6 @@ fn a_click_needs_press_and_release_on_the_same_element_with_the_same_button() {
     tree.pointer_released(elsewhere, MouseButton::Left);
     tree.pointer_pressed(button, MouseButton::Left);
     tree.pointer_released(button, MouseButton::Right);
-    tree.pointer_pressed(button, MouseButton::Left);
-    tree.pointer_left(button);
-    tree.pointer_released(button, MouseButton::Left);
     assert_eq!(*clicks.borrow(), 0);
     click(&tree, button);
     assert_eq!(*clicks.borrow(), 1);

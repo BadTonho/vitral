@@ -61,6 +61,10 @@ jobs:
           if [ "$RUNNER_OS" != "macOS" ]; then export VITRAL_REQUIRE_GPU=1; fi
           cargo test --workspace --locked
 
+      # Without Vitral's own look, components default to unstyled.
+      - name: Test the components without Vitral's look
+        run: cargo test -p vitral-widgets --no-default-features --locked
+
   # The oldest Rust version the crates declare in `rust-version`.
   msrv:
     name: Minimum Rust version

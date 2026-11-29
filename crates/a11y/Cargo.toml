@@ -9,7 +9,13 @@ repository.workspace = true
 readme.workspace = true
 keywords.workspace = true
 categories.workspace = true
-# Not published until it has code.
-publish = false
 
 [dependencies]
+accesskit.workspace = true
+vitral-view.workspace = true
+
+[dev-dependencies]
+accesskit_consumer.workspace = true
+vitral-core.workspace = true
+vitral-reactive.workspace = true
+vitral-text.workspace = true

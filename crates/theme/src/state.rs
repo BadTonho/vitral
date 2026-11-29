@@ -61,6 +61,17 @@ impl<T> StateStyle<T> {
         self
     }
 
+    /// The same style with every value changed by `change`.
+    pub fn map<U>(&self, mut change: impl FnMut(&T) -> U) -> StateStyle<U> {
+        StateStyle {
+            normal: change(&self.normal),
+            hovered: self.hovered.as_ref().map(&mut change),
+            pressed: self.pressed.as_ref().map(&mut change),
+            focused: self.focused.as_ref().map(&mut change),
+            disabled: self.disabled.as_ref().map(&mut change),
+        }
+    }
+
     /// The value for `state`.
     pub fn resolve(&self, state: InteractionState) -> &T {
         let candidates = [

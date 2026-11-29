@@ -1,41 +1,61 @@
-//! A sign-up form: text fields with a focus ring, Tab between them, Enter or Ctrl+Enter
-//! (Cmd+Enter on macOS) to send, and a message that replaces the form when it is sent.
+//! A sign-up form: labelled text fields, Tab between them, Enter or Ctrl+Enter (Cmd+Enter
+//! on macOS) to send, validation shown on the field, and a message that replaces the form
+//! when it is sent.
 //!
 //! Run with `cargo run -p vitral --example form`.
 
 use vitral::prelude::*;
+use vitral::view::ElementRef;
 
 fn main() -> vitral::Result {
     App::new()
-        .window(WindowOptions::new("Sign up").size(420.0, 420.0), form)
+        .window(WindowOptions::new("Sign up").size(420.0, 460.0), form)
         .run()
 }
 
 #[derive(Clone, Copy)]
 struct Send;
 
-/// A labelled single-line field whose frame shows when it has focus.
+#[derive(Clone, Copy, PartialEq)]
+enum Problem {
+    Name,
+    Email,
+}
+
+impl Problem {
+    fn message(self) -> &'static str {
+        match self {
+            Problem::Name => "Please enter your name.",
+            Problem::Email => "Please enter an email address.",
+        }
+    }
+}
+
+/// A labelled field that shows when its value is what is wrong.
 fn field(
     label: &'static str,
     value: Signal<String>,
-    on_enter: impl FnMut(&str) + 'static,
+    problem: Signal<Option<Problem>>,
+    about: Problem,
+    mut on_enter: impl FnMut() + 'static,
 ) -> Element {
     let theme = use_theme();
-    let focus = FocusHandle::new();
+    let caption = ElementRef::new();
     column((
-        text(label).color(move || theme.get().colors.muted_text),
-        container(text_edit(value).focus(focus).on_submit(on_enter).grow(1.0))
-            .padding(Edges::symmetric(6.0, 8.0))
-            .background(move || theme.get().colors.raised_surface)
-            .corner_radius(move || Corners::all(theme.get().shape.radii.medium))
-            .border(move || {
-                let theme = theme.get();
-                if focus.is_focused() {
-                    Border::new(theme.shape.strong_border_width, theme.colors.focus_ring)
-                } else {
-                    Border::new(theme.shape.border_width, theme.colors.border)
+        text(label)
+            .element_ref(caption)
+            .color(move || theme.get().colors.muted_text),
+        text_field(value)
+            .labelled_by(caption)
+            .invalid(move || problem.get() == Some(about))
+            .accessible_description(move || {
+                match problem.get() {
+                    Some(current) if current == about => current.message(),
+                    _ => "",
                 }
-            }),
+                .to_owned()
+            })
+            .on_submit(move |_| on_enter()),
     ))
     .gap(4.0)
 }
@@ -44,13 +64,14 @@ pub fn form() -> impl View {
     let theme = use_theme();
     let name = signal(String::new());
     let email = signal(String::new());
+    let news = signal(false);
     let sent = signal(false);
-    let problem = signal(None::<&'static str>);
+    let problem = signal(None::<Problem>);
     let send = move || {
         if name.with(|name| name.trim().is_empty()) {
-            problem.set(Some("Please enter your name."));
+            problem.set(Some(Problem::Name));
         } else if !email.with(|email| email.contains('@')) {
-            problem.set(Some("Please enter an email address."));
+            problem.set(Some(Problem::Email));
         } else {
             problem.set(None);
             sent.set(true);
@@ -70,18 +91,16 @@ pub fn form() -> impl View {
         }
         column((
             text("Create an account").font_size(22.0).bold(),
-            field("Name", name, move |_| send()),
-            field("Email", email, move |_| send()),
-            text(move || problem.get().unwrap_or_default())
+            field("Name", name, problem, Problem::Name, send),
+            field("Email", email, problem, Problem::Email, send),
+            checkbox(news, "Send me product news"),
+            text(move || problem.get().map(Problem::message).unwrap_or_default())
                 .color(move || theme.get().colors.danger)
                 .hidden(move || problem.get().is_none()),
-            container(text("Sign up").color(move || theme.get().colors.accent_text))
-                .padding(Edges::symmetric(8.0, 16.0))
-                .background(move || theme.get().colors.accent)
-                .corner_radius(move || Corners::all(theme.get().shape.radii.medium))
-                .cursor(CursorIcon::Pointer)
+            button("Sign up")
+                .emphasis(Emphasis::Primary)
                 .align_self(Align::Start)
-                .on_click(move |_| send()),
+                .on_click(send),
         ))
         .gap(14.0)
         .padding(24.0)

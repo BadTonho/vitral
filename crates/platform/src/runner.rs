@@ -8,12 +8,14 @@ use crate::{
     preferences::{self, Watcher},
     window::{OpenWindow, WindowOptions},
 };
+use accesskit_winit::{Adapter, WindowEvent as AccessibilityEvent};
 use std::{
     cell::RefCell,
     rc::Rc,
     sync::{Arc, Mutex},
     time::Instant,
 };
+use vitral_a11y::AccessibilityTree;
 use vitral_core::Point;
 use vitral_reactive::{Scope, Signal, set_change_hook, set_error_hook, signal};
 use vitral_render::Renderer;
@@ -34,6 +36,14 @@ pub(crate) enum UserEvent {
     Changed,
     /// The system preferences may have changed.
     PreferencesChanged,
+    /// An assistive technology started or stopped listening, or asks for something.
+    Accessibility(accesskit_winit::Event),
+}
+
+impl From<accesskit_winit::Event> for UserEvent {
+    fn from(event: accesskit_winit::Event) -> Self {
+        UserEvent::Accessibility(event)
+    }
 }
 
 pub(crate) struct Runner {
@@ -132,10 +142,12 @@ impl Runner {
         options: WindowOptions,
         view: ViewFn,
     ) -> Result<(), Error> {
+        // The accessibility adapter must exist before the window is first shown.
         let window = event_loop
-            .create_window(options.attributes())
+            .create_window(options.attributes().with_visible(false))
             .map_err(|error| Error::Window(error.to_string()))?;
         let window = Arc::new(window);
+        let adapter = Adapter::with_event_loop_proxy(event_loop, &window, self.proxy.clone());
         let size = window.inner_size();
         let (renderer, surface) = Renderer::for_window(window.clone(), size.width, size.height)?;
         let tree_options = TreeOptions {
@@ -151,9 +163,12 @@ impl Runner {
         let tree = self
             .scope
             .run(|| ViewTree::with_options(tree_options, view));
+        window.set_visible(true);
         window.request_redraw();
         let mut open = OpenWindow {
             window,
+            adapter,
+            accessibility: AccessibilityTree::new(options.title),
             renderer,
             surface,
             tree,
@@ -161,6 +176,7 @@ impl Runner {
             cursor: Point::default(),
             modifiers: Modifiers::NONE,
             ime_allowed: true,
+            ime_password: false,
             ime_area: None,
             cursor_icon: CursorIcon::Default,
             wake_at: None,
@@ -179,6 +195,30 @@ impl Runner {
                 self.report(&Error::View(error));
             }
         }
+    }
+
+    /// Answers an assistive technology: describes the window, or does what it asks.
+    fn accessibility_event(&mut self, event: accesskit_winit::Event) {
+        let Some(index) = self
+            .windows
+            .iter()
+            .position(|open| open.window.id() == event.window_id)
+        else {
+            return;
+        };
+        let open = &mut self.windows[index];
+        match event.window_event {
+            AccessibilityEvent::InitialTreeRequested => open.describe(true),
+            AccessibilityEvent::ActionRequested(request) => {
+                if let Some((element, action)) = open.accessibility.translate(&request) {
+                    open.tree.perform_semantic_action(element, &action);
+                }
+                open.sync_system_state();
+                open.window.request_redraw();
+            }
+            AccessibilityEvent::AccessibilityDeactivated => open.accessibility.deactivate(),
+        }
+        self.report_tree_errors(index);
     }
 
     fn request_redraws(&self) {
@@ -233,6 +273,7 @@ impl ApplicationHandler<UserEvent> for Runner {
         match event {
             UserEvent::Changed => self.request_redraws(),
             UserEvent::PreferencesChanged => self.refresh_preferences(),
+            UserEvent::Accessibility(event) => self.accessibility_event(event),
         }
     }
 
@@ -255,6 +296,10 @@ impl ApplicationHandler<UserEvent> for Runner {
         let Some(index) = self.windows.iter().position(|open| open.window.id() == id) else {
             return;
         };
+        {
+            let open = &mut self.windows[index];
+            open.adapter.process_event(&open.window, &event);
+        }
         match event {
             WindowEvent::CloseRequested => {
                 self.windows.remove(index);
@@ -274,6 +319,8 @@ impl ApplicationHandler<UserEvent> for Runner {
             WindowEvent::ThemeChanged(_) => self.refresh_preferences(),
             // Preferences changed in the system settings apply when the user comes back.
             WindowEvent::Focused(true) => self.refresh_preferences(),
+            // Held buttons will not be released here.
+            WindowEvent::Focused(false) => self.windows[index].tree.window_focus_lost(),
             WindowEvent::RedrawRequested => {
                 let open = &mut self.windows[index];
                 let (scale, size) = (open.scale(), open.logical_size());
@@ -289,6 +336,7 @@ impl ApplicationHandler<UserEvent> for Runner {
                     scale as f32,
                     background,
                 );
+                open.describe(false);
             }
             WindowEvent::CursorMoved { position, .. } => {
                 let open = &mut self.windows[index];

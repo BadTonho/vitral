@@ -4,6 +4,9 @@ Versão em inglês: [../en/README.md](../en/README.md)
 
 - **Guia**
   - [Primeiros passos](guide/getting-started.md)
+  - [Componentes](guide/components.md)
+  - [Visuais próprios](guide/custom-looks.md)
+  - [Acessibilidade](guide/accessibility.md)
   - [Foco, teclado e atalhos](guide/focus-and-keyboard.md)
   - [Edição de texto](guide/text-editing.md)
   - [Rolagem, conteúdo dinâmico e listas](guide/scrolling-and-lists.md)
@@ -12,6 +15,8 @@ Versão em inglês: [../en/README.md](../en/README.md)
   - [Visão geral](architecture/overview.md)
   - [Reatividade](architecture/reactivity.md)
   - [Entrada](architecture/input.md)
+  - [Controles e camadas flutuantes](architecture/controls-and-overlays.md)
+  - [Arquitetura da acessibilidade](architecture/accessibility.md)
   - [Renderização](architecture/rendering.md)
   - [Preferências do sistema](architecture/system-preferences.md)
 - **Roadmap**

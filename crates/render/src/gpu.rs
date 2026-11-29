@@ -2,7 +2,8 @@
 
 use crate::{
     atlas::{ATLAS_SIZE, AtlasKind, GlyphAtlas, Upload},
-    instance::{self, Instance},
+    images::{self, Cache},
+    instance::{self, Batch, Instance},
     scene::Scene,
 };
 use std::fmt;
@@ -99,6 +100,13 @@ pub struct Renderer {
     instances: Vec<Instance>,
     atlas: GlyphAtlas,
     format: wgpu::TextureFormat,
+    image_layout: wgpu::BindGroupLayout,
+    image_sampler: wgpu::Sampler,
+    /// Bound while drawing what samples no image.
+    no_image: wgpu::BindGroup,
+    images: Cache<wgpu::BindGroup>,
+    batches: Vec<Batch>,
+    max_image_size: u32,
 }
 
 fn new_instance() -> wgpu::Instance {
@@ -232,7 +240,21 @@ impl Renderer {
                 },
             ],
         });
-        let pipeline = render_pipeline(&device, &layout, format);
+        let image_layout = image_layout(&device);
+        // Images are scaled, so they are filtered, between mip levels too.
+        let image_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("images"),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
+            ..Default::default()
+        });
+        let no_image = {
+            let empty = image_texture(&device, 1, 1, 1);
+            image_bind_group(&device, &image_layout, &image_sampler, &empty)
+        };
+        let pipeline = render_pipeline(&device, &layout, &image_layout, format);
+        let max_image_size = device.limits().max_texture_dimension_2d;
         let instance_capacity = 256;
         let instance_buffer = instance_buffer(&device, instance_capacity);
         Ok(Self {
@@ -248,6 +270,12 @@ impl Renderer {
             instances: Vec::new(),
             atlas: GlyphAtlas::new(),
             format,
+            image_layout,
+            image_sampler,
+            no_image,
+            images: Cache::default(),
+            batches: Vec::new(),
+            max_image_size,
         })
     }
 
@@ -397,8 +425,16 @@ impl Renderer {
                 pass.set_pipeline(&self.pipeline);
                 pass.set_bind_group(0, &self.bind_group, &[]);
                 pass.set_vertex_buffer(0, self.instance_buffer.slice(..));
-                // Six vertices, two triangles, for every instance.
-                pass.draw(0..6, 0..self.instances.len() as u32);
+                for batch in &self.batches {
+                    let image = batch
+                        .image
+                        .as_ref()
+                        .and_then(|image| self.images.get(image.id()))
+                        .unwrap_or(&self.no_image);
+                    pass.set_bind_group(1, image, &[]);
+                    // Six vertices, two triangles, for every instance.
+                    pass.draw(0..6, batch.instances.clone());
+                }
             }
         }
         encoder
@@ -409,12 +445,14 @@ impl Renderer {
     /// placed from scratch.
     fn prepare(&mut self, scene: &Scene, text: &mut TextSystem, scale: f32) {
         self.instances.clear();
-        let built = instance::build(scene, scale, text, &mut self.atlas, &mut self.instances);
+        let mut built = instance::build(scene, scale, text, &mut self.atlas, &mut self.instances);
         if built.missing_glyphs > 0 {
             self.atlas.reset();
             self.instances.clear();
-            instance::build(scene, scale, text, &mut self.atlas, &mut self.instances);
+            built = instance::build(scene, scale, text, &mut self.atlas, &mut self.instances);
         }
+        self.batches = built.batches;
+        self.prepare_images();
         for upload in self.atlas.take_uploads() {
             self.upload(&upload);
         }
@@ -429,6 +467,52 @@ impl Renderer {
                 bytemuck::cast_slice(&self.instances),
             );
         }
+    }
+
+    /// Uploads the images of the frame that have no texture yet, and drops textures not
+    /// drawn lately when there are too many.
+    fn prepare_images(&mut self) {
+        self.images.begin_frame();
+        for batch in &self.batches {
+            let Some(image) = &batch.image else { continue };
+            if self.images.use_image(image.id()) {
+                continue;
+            }
+            let levels = images::mip_chain(image, self.max_image_size);
+            let Some(base) = levels.first() else { continue };
+            let texture = image_texture(&self.device, base.width, base.height, levels.len() as u32);
+            let mut bytes = 0;
+            for (index, level) in levels.iter().enumerate() {
+                bytes += level.pixels.len() as u64;
+                self.queue.write_texture(
+                    wgpu::TexelCopyTextureInfo {
+                        texture: &texture,
+                        mip_level: index as u32,
+                        origin: wgpu::Origin3d::ZERO,
+                        aspect: wgpu::TextureAspect::All,
+                    },
+                    &level.pixels,
+                    wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(level.width * 4),
+                        rows_per_image: Some(level.height),
+                    },
+                    wgpu::Extent3d {
+                        width: level.width,
+                        height: level.height,
+                        depth_or_array_layers: 1,
+                    },
+                );
+            }
+            let bind_group = image_bind_group(
+                &self.device,
+                &self.image_layout,
+                &self.image_sampler,
+                &texture,
+            );
+            self.images.insert(image.id(), bind_group, bytes);
+        }
+        self.images.evict(images::CACHE_BUDGET);
     }
 
     fn upload(&self, upload: &Upload) {
@@ -509,9 +593,74 @@ fn bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
 
 pub(crate) const SHADER: &str = include_str!("shader.wgsl");
 
+fn image_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("image layout"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
+        ],
+    })
+}
+
+fn image_texture(device: &wgpu::Device, width: u32, height: u32, levels: u32) -> wgpu::Texture {
+    device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("image"),
+        size: wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: levels,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    })
+}
+
+fn image_bind_group(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    sampler: &wgpu::Sampler,
+    texture: &wgpu::Texture,
+) -> wgpu::BindGroup {
+    let view = texture.create_view(&Default::default());
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("image bindings"),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::Sampler(sampler),
+            },
+        ],
+    })
+}
+
 fn render_pipeline(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
+    images: &wgpu::BindGroupLayout,
     format: wgpu::TextureFormat,
 ) -> wgpu::RenderPipeline {
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -520,7 +669,7 @@ fn render_pipeline(
     });
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("vitral pipeline layout"),
-        bind_group_layouts: &[Some(layout)],
+        bind_group_layouts: &[Some(layout), Some(images)],
         immediate_size: 0,
     });
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {

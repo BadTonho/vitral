@@ -9,30 +9,53 @@ mod appearance;
 mod children;
 mod input;
 mod layout;
+mod style;
 
 pub use children::{
-    Children, View, column, container, dynamic, empty, for_each, row, text, text_edit,
+    Children, View, bitmap, column, container, dynamic, empty, for_each, row, stroke, text,
+    text_edit,
 };
 pub use layout::ScrollAxes;
+pub(crate) use layout::{LayoutBinding, LayoutEdit};
+pub(crate) use style::{TextOverride, TextStyleParts};
 
 use crate::{
     action::KeyBinding,
+    control::{ElementRef, SharedControl},
     event::{CursorIcon, KeyEvent, PointerEvent, Propagation},
     handles::{FocusHandle, Interaction, ScrollHandle},
+    overlay::Overlay,
     prop::Prop,
+    semantics::{Role, SemanticEdit},
     shortcut::ParseShortcutError,
     tree::ChildrenBuilder,
 };
 use std::any::{Any, TypeId};
-use vitral_core::{Border, Color, Corners, Shadow};
+use std::mem::Discriminant;
+use vitral_core::{Bitmap, Border, Color, Corners, Outline, Point, Shadow};
 use vitral_layout::LayoutStyle;
 use vitral_reactive::Signal;
 use vitral_text::TextStyle;
+
+/// How an image fills an element whose shape differs from its own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Fit {
+    /// All of the image, as large as it fits, centered.
+    #[default]
+    Contain,
+    /// Fills the element, cutting off what sticks out, centered.
+    Cover,
+    /// Fills the element, stretching the image to its shape.
+    Fill,
+    /// The image's own size, centered, cut off where it is larger than the element.
+    None,
+}
 
 pub(crate) type Handler = Box<dyn FnMut(&PointerEvent)>;
 pub(crate) type KeyHandler = Box<dyn FnMut(&KeyEvent) -> Propagation>;
 pub(crate) type ActionHandler = Box<dyn FnMut(&dyn Any)>;
 pub(crate) type TextHandler = Box<dyn FnMut(&str)>;
+pub(crate) type InputFilter = Box<dyn Fn(&str) -> String>;
 pub(crate) type FocusChangeHandler = Box<dyn FnMut()>;
 
 /// The pointer handlers of one element.
@@ -62,12 +85,21 @@ pub(crate) struct EditorSpec {
     pub value: Signal<String>,
     pub multiline: bool,
     pub read_only: Option<Prop<bool>>,
+    pub password: Option<Prop<bool>>,
+    pub placeholder: Option<Prop<String>>,
+    pub max_length: Option<usize>,
+    pub filter: Option<InputFilter>,
+    pub on_change: Option<TextHandler>,
     pub on_submit: Option<TextHandler>,
 }
 
 pub(crate) enum Kind {
     Container,
     Text(Prop<String>),
+    /// An image, sized by its pixels.
+    Image(Prop<Bitmap>),
+    /// A line through three points, given as fractions of the element's size.
+    Stroke(Prop<[Point; 3]>),
     Editor(EditorSpec),
     /// Children produced by a closure that runs again when the signals it reads change.
     Children(Box<dyn FnMut(&mut ChildrenBuilder)>),
@@ -80,6 +112,8 @@ pub(crate) struct FocusOptions {
     /// Whether Tab stops at the element; when false it is focused only by clicks or code.
     pub skip_tab: bool,
     pub trap: bool,
+    /// Whether the focusable elements inside share one Tab stop.
+    pub group: bool,
     pub handle: Option<FocusHandle>,
 }
 
@@ -93,19 +127,37 @@ pub(crate) struct FocusOptions {
 pub struct Element {
     pub(crate) kind: Kind,
     pub(crate) layout: LayoutStyle,
+    /// Layout properties given as closures, applied over `layout`.
+    pub(crate) layout_bindings: Vec<LayoutBinding>,
     pub(crate) background: Option<Prop<Color>>,
     pub(crate) border: Option<Prop<Border>>,
     pub(crate) corners: Option<Prop<Corners>>,
     pub(crate) shadow: Option<Prop<Option<Shadow>>>,
     pub(crate) hidden: Option<Prop<bool>>,
     pub(crate) disabled: Option<Prop<bool>>,
-    pub(crate) text_style: TextStyle,
+    pub(crate) outline: Option<Prop<Option<Outline>>>,
+    pub(crate) stroke_width: Option<Prop<f32>>,
+    pub(crate) fit: Fit,
+    pub(crate) pixel_density: f32,
+    /// The text style given as values: a base and the fields set over it.
+    pub(crate) text: TextStyleParts,
+    /// The base text style and the fields over it that are given as closures.
+    pub(crate) text_base: Option<Prop<TextStyle>>,
+    pub(crate) text_bindings: Vec<(Discriminant<TextOverride>, Prop<TextOverride>)>,
     pub(crate) text_color: Option<Prop<Color>>,
     pub(crate) clip: bool,
-    pub(crate) cursor: Option<CursorIcon>,
+    pub(crate) cursor: Option<Prop<CursorIcon>>,
     pub(crate) scroll: Option<(ScrollHandle, ScrollAxes)>,
     pub(crate) focus: FocusOptions,
+    /// Whether this element is the one of its focus group that Tab stops at.
+    pub(crate) group_current: Option<Prop<bool>>,
+    pub(crate) control: Option<SharedControl>,
+    pub(crate) element_ref: Option<ElementRef>,
     pub(crate) interaction: Option<Interaction>,
+    pub(crate) semantic_role: Option<Role>,
+    pub(crate) semantic_properties: Vec<Prop<SemanticEdit>>,
+    pub(crate) semantics_hidden: bool,
+    pub(crate) overlay: Option<Box<Overlay>>,
     pub(crate) children: Vec<Element>,
     pub(crate) handlers: Handlers,
     pub(crate) input: InputHandlers,
@@ -118,19 +170,33 @@ impl Element {
         Self {
             kind,
             layout,
+            layout_bindings: Vec::new(),
             background: None,
             border: None,
             corners: None,
             shadow: None,
             hidden: None,
             disabled: None,
-            text_style: TextStyle::default(),
+            outline: None,
+            stroke_width: None,
+            fit: Fit::default(),
+            pixel_density: 1.0,
+            text: TextStyleParts::default(),
+            text_base: None,
+            text_bindings: Vec::new(),
             text_color: None,
             clip: false,
             cursor: None,
             scroll: None,
             focus: FocusOptions::default(),
+            group_current: None,
+            control: None,
+            element_ref: None,
             interaction: None,
+            semantic_role: None,
+            semantic_properties: Vec::new(),
+            semantics_hidden: false,
+            overlay: None,
             children,
             handlers: Handlers::default(),
             input: InputHandlers::default(),

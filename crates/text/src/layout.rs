@@ -3,6 +3,7 @@
 use crate::glyph::{GlyphKey, PlacedGlyph};
 use cosmic_text::{Buffer, Cursor};
 use std::{ops::Range, rc::Rc};
+use unicode_segmentation::UnicodeSegmentation;
 use vitral_core::{Point, Rect, Size};
 
 /// Text that has been shaped and broken into lines, in logical pixels. Cheap to clone.
@@ -17,6 +18,26 @@ pub struct TextLayout {
     /// Where each paragraph of the shaped text starts (cosmic-text splits at line breaks).
     pub(crate) paragraph_starts: Rc<[usize]>,
     pub(crate) text_len: usize,
+}
+
+/// One character as a user sees it (a grapheme) on a visual line.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CharacterBox {
+    /// Its length in bytes.
+    pub length: usize,
+    /// Where it starts, from the layout's left edge.
+    pub x: f32,
+    pub width: f32,
+}
+
+/// The characters of one visual line, for describing text to assistive technologies.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LineBoxes {
+    /// The line's bytes in the text, including the spaces and the line break that end it.
+    pub range: Range<usize>,
+    pub top: f32,
+    pub height: f32,
+    pub characters: Vec<CharacterBox>,
 }
 
 /// One visual line: a paragraph, or part of one when it wraps.
@@ -169,6 +190,68 @@ impl TextLayout {
                 start..start
             }
         }
+    }
+
+    /// Every visual line of `text`, which must be the text that was shaped, with the place
+    /// of each character. The lines cover the whole text; there is always at least one.
+    pub fn line_boxes(&self, text: &str) -> Vec<LineBoxes> {
+        let lines: Vec<Line> = self.lines().collect();
+        let starts: Vec<(usize, f32, f32)> = if lines.is_empty() {
+            vec![(0, 0.0, self.line_height)]
+        } else {
+            lines
+                .iter()
+                .enumerate()
+                .map(|(index, line)| {
+                    let start = if index == 0 { 0 } else { line.start };
+                    (start.min(text.len()), line.top, line.height)
+                })
+                .collect()
+        };
+        starts
+            .iter()
+            .enumerate()
+            .map(|(index, &(start, top, height))| {
+                let end = starts
+                    .get(index + 1)
+                    .map_or(text.len(), |next| next.0)
+                    .max(start);
+                let line = text.get(start..end).unwrap_or_default();
+                let mut characters: Vec<CharacterBox> = Vec::new();
+                let mut right = 0.0_f32;
+                for (offset, grapheme) in line.grapheme_indices(true) {
+                    let from = start + offset;
+                    let to = from + grapheme.len();
+                    let caret = self.caret_rect(from);
+                    let x = if (caret.origin.y - top).abs() < 0.5 {
+                        caret.origin.x
+                    } else {
+                        right
+                    };
+                    let next = self.caret_rect(to);
+                    // The next caret is on another line after a line's last character.
+                    let width = if (next.origin.y - top).abs() < 0.5 {
+                        (next.origin.x - x).abs()
+                    } else {
+                        self.selection_rects(from..to)
+                            .first()
+                            .map_or(0.0, |rect| rect.size.width)
+                    };
+                    right = x + width;
+                    characters.push(CharacterBox {
+                        length: grapheme.len(),
+                        x,
+                        width,
+                    });
+                }
+                LineBoxes {
+                    range: start..end,
+                    top,
+                    height,
+                    characters,
+                }
+            })
+            .collect()
     }
 
     fn lines(&self) -> impl Iterator<Item = Line> + '_ {

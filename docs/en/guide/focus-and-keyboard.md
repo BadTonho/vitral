@@ -25,6 +25,8 @@ column((
 - `.on_focus(...)` and `.on_blur(...)` run when the element gains or loses focus.
 - `.disabled(prop)` ignores the pointer, the keyboard and focus for the element and everything inside it. An element that becomes disabled loses focus.
 - `.focus_trap()` keeps Tab and Shift+Tab inside the element while focus is in it, which dialogs need.
+- `.focus_group()` makes the focusable elements inside one Tab stop, as radio buttons are.
+- `.outline(prop)` draws a ring around the element, taking no space, for focus indicators.
 
 Tab and Shift+Tab move through focusable elements in the order they appear in the tree, wrapping around at the ends. Focusing an element with the keyboard scrolls it into view.
 
@@ -96,7 +98,7 @@ column(content)
 
 ### Vitral's own keys
 
-Tab, the editing keys of text fields and the scrolling keys are actions too: `FocusAction`, `EditAction` and `ScrollAction`, bound by `Keymap::platform_defaults` with each system's conventions. An application can bind the same shortcuts to its own actions, which take precedence. One key can trigger several actions in turn: the arrow keys move the caret in a text field and scroll elsewhere.
+Tab, the editing keys of text fields, the keys of components and the scrolling keys are actions too: `FocusAction`, `EditAction`, `ControlAction` and `ScrollAction`, bound by `Keymap::platform_defaults` with each system's conventions. An application can bind the same shortcuts to its own actions, which take precedence. One key can trigger several actions in turn: the arrow keys move the caret in a text field, else act on the focused component (such as a slider), else scroll.
 
 ### Typing and shortcuts
 

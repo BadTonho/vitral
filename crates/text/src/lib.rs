@@ -17,6 +17,6 @@ mod system;
 
 pub use edit::{Display, EditBuffer, Movement, Preedit, Selection};
 pub use glyph::{GlyphContent, GlyphImage, GlyphKey, PlacedGlyph};
-pub use layout::TextLayout;
+pub use layout::{CharacterBox, LineBoxes, TextLayout};
 pub use style::{FontFamily, TextStyle};
 pub use system::TextSystem;

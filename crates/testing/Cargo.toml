@@ -17,4 +17,6 @@ vitral-theme.workspace = true
 vitral-view.workspace = true
 
 [dev-dependencies]
+vitral-widgets = { path = "../widgets" }
+vitral-layout.workspace = true
 vitral = { path = "../vitral" }

@@ -15,11 +15,9 @@ fn counter() -> impl View {
     let count = signal(0);
     column((
         text(move || format!("Clicks: {}", count.get())).font_size(22.0),
-        container(text("Add").color(Color::WHITE))
-            .padding(Edges::symmetric(10.0, 20.0))
-            .background(Color::from_hex("#3366ff").unwrap())
-            .corner_radius(8.0)
-            .on_click(move |_| count.update(|count| *count += 1)),
+        button("Add")
+            .emphasis(Emphasis::Primary)
+            .on_click(move || count.update(|count| *count += 1)),
     ))
     .gap(16.0)
     .grow(1.0)
@@ -37,7 +35,7 @@ Goals:
 - **Embedded webviews** as part of the framework, not an afterthought.
 - **Fast with large interfaces:** long virtualized lists, large amounts of text and many panes stay smooth, without slowing down small apps.
 
-> Status: stages 1 and 2 of the [roadmap](docs/en/roadmap/roadmap.md) are done: windows, signals, Flexbox/Grid layout, rounded boxes with borders and shadows, text, mouse and keyboard input, focus and Tab navigation, shortcuts and actions, text editing with input methods, the clipboard, scrolling, virtual lists, theme tokens and the system's appearance preferences, all testable without a window. Ready-made components come next.
+> Status: stages 1 and 2 of the [roadmap](docs/en/roadmap/roadmap.md) are done, and stage 3 is implemented: windows, signals, Flexbox/Grid layout, rounded boxes with borders and shadows, text, images, mouse and keyboard input, focus and Tab navigation, shortcuts and actions, text editing with input methods, the clipboard, scrolling, virtual lists, theme tokens, the system's appearance preferences, the [basic components](docs/en/guide/components.md) with an overlay layer, and screen reader support, all testable without a window. Screen readers on macOS and Linux are not verified yet. Animations, menus and dialogs come next.
 
 ## Getting started
 
@@ -50,6 +48,11 @@ cargo run -p vitral --example form
 cargo run -p vitral --example notes
 cargo run -p vitral --example log_viewer
 cargo run -p vitral --example themes
+cargo run -p vitral --example gallery
+cargo run -p vitral --example preferences
+cargo run -p vitral --example order_form
+cargo run -p vitral --example dashboard
+cargo run -p vitral --example custom_look
 ```
 
 ## Crates
@@ -63,10 +66,11 @@ cargo run -p vitral --example themes
 | `vitral-layout` | Flexbox and Grid layout (`taffy`), with scrolling. |
 | `vitral-theme` | Theme tokens, Vitral's own theme in its variants and modes, and the system preferences. |
 | `vitral-render` | Scenes and the GPU renderer (`wgpu`): rounded boxes, borders, shadows and text, in a window or an image. |
-| `vitral-view` | The element tree, the builders (`column`, `row`, `container`, `text`, `text_edit`, `dynamic`, `for_each`, `virtual_list`), input, focus, shortcuts and actions. |
+| `vitral-view` | The element tree, the builders (`column`, `row`, `container`, `text`, `text_edit`, `bitmap`, `dynamic`, `for_each`, `virtual_list`), input, focus, controls, overlays, semantics, shortcuts and actions. |
+| `vitral-widgets` | The basic components: behavior, the unstyled look and Vitral's look (`vitral-look` feature). |
 | `vitral-platform` | `App`, windows, the event loop (`winit`), the clipboard (`arboard`) and the system preferences. |
 | `vitral-animation` | Not started: transitions and easing (stage 4). |
-| `vitral-a11y` | Not started: screen reader support (stage 3). |
+| `vitral-a11y` | Screen reader support: the interface's semantics to AccessKit and back. |
 | `vitral-testing` | Internal for now: drives interfaces in tests without a window. |
 | `vitral-workspace-checks` | Internal: fails the tests if the workspace depends on code outside it or a published crate lacks its license files. |
 

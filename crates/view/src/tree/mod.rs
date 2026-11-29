@@ -10,24 +10,32 @@
 //! `pointer.rs`, `keyboard.rs` (keys, shortcuts and actions), `focus.rs` and `editor.rs`.
 
 mod build;
+mod control;
 mod editor;
 mod focus;
 mod keyboard;
 mod layout;
 mod node;
+mod overlay;
 mod paint;
 mod pointer;
+mod semantics;
 
 pub(crate) use build::{ChildSlot, ChildrenBuilder};
+pub(crate) use control::{capture, focus_in_group, set_pressed};
+pub(crate) use focus::set_focus;
+pub(crate) use node::Shared;
 
 use crate::{
     action::Keymap,
     event::{CursorIcon, KeyEvent, Modifiers, MouseButton, ScrollDelta},
+    overlay::DismissReason,
+    semantics::{SemanticAction, SemanticTree},
     services::{Clipboard, ClipboardError, ClipboardHandle, Clock, MemoryClipboard, SystemClock},
     shortcut::{ParseShortcutError, Platform},
     theming::{ThemeChoice, ThemeContext},
 };
-use node::{ClickTracker, Inner, NodeKind, Shared, settle};
+use node::{ClickTracker, Inner, NodeKind, settle};
 use slotmap::{SlotMap, new_key_type};
 use std::{cell::RefCell, fmt, ops::Range, rc::Rc, time::Duration};
 use vitral_core::{Point, Rect, Size};
@@ -42,8 +50,16 @@ new_key_type! {
     pub struct ElementId;
 }
 
+impl ElementId {
+    /// A number unique to this element among those of its tree, for APIs such as the
+    /// system's accessibility interfaces. Never zero.
+    pub fn as_u64(self) -> u64 {
+        slotmap::Key::data(&self).as_ffi()
+    }
+}
+
 /// Text shown by one element, with its position after layout. Editable text elements report
-/// their content.
+/// their content as shown, so passwords are hidden.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextInfo {
     pub id: ElementId,
@@ -145,6 +161,9 @@ impl ViewTree {
             errors.extend(keymap.errors.iter().cloned().map(ViewError::Shortcut));
             let inner: Shared = Rc::new(RefCell::new(Inner {
                 nodes: SlotMap::with_key(),
+                overlays: Vec::new(),
+                swallowed: None,
+                reveal_focus: None,
                 layout: LayoutTree::new(),
                 text: text.unwrap_or_else(|| Rc::new(RefCell::new(TextSystem::new()))),
                 root: None,
@@ -163,6 +182,7 @@ impl ViewTree {
                 pending_chord: Vec::new(),
                 keymap,
                 defaults: default_keymap.unwrap_or_else(|| Keymap::platform_defaults(platform)),
+                shortcut_key: None,
                 theme: themes.theme.get_untracked(),
                 themes,
                 clock: clock.unwrap_or_else(|| Rc::new(SystemClock::new())),
@@ -213,7 +233,12 @@ impl ViewTree {
             let root = build::build(&inner, root, None);
             (inner, root)
         });
-        inner.borrow_mut().root = Some(root);
+        {
+            let mut inner = inner.borrow_mut();
+            inner.root = Some(root);
+            // Overlays open from the start join the window now that it exists.
+            inner.sync_root_children();
+        }
         settle(&inner);
         Self { inner, scope }
     }
@@ -235,7 +260,13 @@ impl ViewTree {
         let mut inner = self.inner.borrow_mut();
         let mut scene = Scene::new();
         if let Some(root) = inner.root {
-            inner.paint(root, &mut scene);
+            inner.paint(root, None, &mut scene);
+        }
+        for &overlay in &inner.overlays {
+            if inner.is_overlay_shown(overlay) {
+                let color = inner.inherited_color(overlay);
+                inner.paint(overlay, color, &mut scene);
+            }
         }
         inner.needs_paint = false;
         scene
@@ -278,6 +309,11 @@ impl ViewTree {
         if let Some(root) = inner.root {
             collect_texts(&inner, root, &mut out);
         }
+        for &overlay in &inner.overlays {
+            if inner.is_overlay_shown(overlay) {
+                collect_texts(&inner, overlay, &mut out);
+            }
+        }
         out
     }
 
@@ -316,9 +352,24 @@ impl ViewTree {
         pointer::released(&self.inner, position, button);
     }
 
-    /// The pointer left the window.
+    /// The pointer left the window. A held button is not given up: the platform still
+    /// reports its release.
     pub fn pointer_left(&self, position: Point) {
         pointer::left(&self.inner, position);
+    }
+
+    /// The window stopped receiving the pointer while a button was held, for example
+    /// because another window took focus: presses and drags end without clicking anything.
+    pub fn pointer_cancel(&self) {
+        pointer::cancel(&self.inner);
+    }
+
+    /// The window stopped being the active one: presses and drags end, and what closes
+    /// when the window is left, closes.
+    pub fn window_focus_lost(&self) {
+        self.pointer_cancel();
+        overlay::dismiss_all(&self.inner, DismissReason::WindowFocusLost);
+        settle(&self.inner);
     }
 
     /// The wheel or touchpad scrolled over `position`. Returns whether something scrolled.
@@ -370,6 +421,17 @@ impl ViewTree {
             })
     }
 
+    /// Whether the focused element is a password field, so the platform can tell the input
+    /// method.
+    pub fn ime_is_password(&self) -> bool {
+        let inner = self.inner.borrow();
+        inner
+            .focused
+            .and_then(|id| inner.nodes.get(id))
+            .and_then(|node| node.editor())
+            .is_some_and(|editor| editor.buffer.is_masked())
+    }
+
     /// Where the caret of the focused editor is, in window coordinates, so the platform can
     /// place the input method's candidate window next to it.
     pub fn ime_cursor_area(&self) -> Option<Rect> {
@@ -405,6 +467,21 @@ impl ViewTree {
     /// Moves focus to `id`, as the keyboard would, or removes it with `None`.
     pub fn set_focus(&self, id: Option<ElementId>) {
         focus::set_focus(&self.inner, id, id.is_some());
+    }
+
+    // ---- accessibility ------------------------------------------------------------------
+
+    /// What assistive technologies see, from the last layout.
+    pub fn semantics(&self) -> SemanticTree {
+        self.inner.borrow().semantic_tree()
+    }
+
+    /// Does what an assistive technology asks of an element. Returns false for elements
+    /// that are gone, hidden or disabled, and for actions the element does not support.
+    pub fn perform_semantic_action(&self, id: ElementId, action: &SemanticAction) -> bool {
+        let handled = semantics::perform(&self.inner, id, action);
+        settle(&self.inner);
+        handled
     }
 
     // ---- editors and scrolling ------------------------------------------------------------
@@ -459,8 +536,8 @@ fn collect_texts(inner: &Inner, id: ElementId, out: &mut Vec<TextInfo>) {
     }
     let content = match &node.kind {
         NodeKind::Text { content, .. } => Some(content.clone()),
-        NodeKind::Editor(editor) => Some(editor.buffer.text().to_owned()),
-        NodeKind::Container => None,
+        NodeKind::Editor(editor) => Some(editor.buffer.shown_text()),
+        NodeKind::Container | NodeKind::Stroke { .. } | NodeKind::Image(_) => None,
     };
     if let (Some(text), Some(rect)) = (content, inner.layout.rect(id)) {
         out.push(TextInfo { id, text, rect });

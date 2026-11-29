@@ -1,13 +1,17 @@
 //! Pointer input: hit testing, hover, presses, clicks, drags and the wheel.
 
 use super::{
-    ElementId, editor,
+    ElementId, control,
+    control::pointer_event,
+    editor,
     focus::set_focus,
     node::{Drag, Inner, Node, Shared, set_later, settle},
+    overlay,
 };
 use crate::{
     builder::Handler,
-    event::{CursorIcon, Modifiers, MouseButton, PointerEvent, ScrollDelta},
+    control::ControlEvent,
+    event::{CursorIcon, Modifiers, MouseButton, PointerEvent, Propagation, ScrollDelta},
 };
 use vitral_core::Point;
 
@@ -35,15 +39,22 @@ fn slot(node: &mut Node, kind: HandlerKind) -> &mut Option<Handler> {
 
 impl Inner {
     /// The element under `point` and its ancestors, deepest first.
+    ///
+    /// Overlays are above everything, and their chains end at their root.
     pub(crate) fn hit_chain(&self, point: Point) -> Vec<ElementId> {
         let mut chain = Vec::new();
+        for &overlay in self.overlays.iter().rev() {
+            if self.is_overlay_shown(overlay) && self.hit(overlay, point, &mut chain) {
+                return chain;
+            }
+        }
         if let Some(root) = self.root {
             self.hit(root, point, &mut chain);
         }
         chain
     }
 
-    fn hit(&self, id: ElementId, point: Point, chain: &mut Vec<ElementId>) -> bool {
+    pub(super) fn hit(&self, id: ElementId, point: Point, chain: &mut Vec<ElementId>) -> bool {
         let (Some(node), Some(rect)) = (self.nodes.get(id), self.layout.rect(id)) else {
             return false;
         };
@@ -69,21 +80,42 @@ impl Inner {
 
     /// The hit chain without disabled elements and what is inside them.
     pub(crate) fn input_chain(&self, point: Point) -> Vec<ElementId> {
-        let mut chain = self.hit_chain(point);
-        if let Some(disabled) = chain
+        let chain = self.hit_chain(point);
+        // An overlay is disabled with its owner, which is not in its chain.
+        if chain.last().is_some_and(|&top| self.is_disabled(top)) {
+            return Vec::new();
+        }
+        self.enabled_part(&chain).to_vec()
+    }
+
+    /// The part of a chain, deepest first, that is outside every disabled element.
+    fn enabled_part<'a>(&self, chain: &'a [ElementId]) -> &'a [ElementId] {
+        let start = chain
             .iter()
             .rposition(|id| self.nodes.get(*id).is_some_and(|node| node.disabled))
-        {
-            chain.drain(..=disabled);
+            .map_or(0, |disabled| disabled + 1);
+        &chain[start..]
+    }
+
+    /// Shows the elements pressed for a click as pressed only while the pointer is over
+    /// them, so dragging away shows that releasing there does nothing.
+    fn track_pressed(&mut self, chain: &[ElementId]) {
+        for id in self.pressed_chain.clone() {
+            let over = chain.contains(&id);
+            self.update_interaction(id, |state, value| state.pressed = value, over);
         }
-        chain
     }
 
     fn nearest(&mut self, chain: &[ElementId], kind: HandlerKind) -> Option<ElementId> {
         chain.iter().copied().find(|&id| {
-            self.nodes
-                .get_mut(id)
-                .is_some_and(|node| slot(node, kind).is_some())
+            self.nodes.get_mut(id).is_some_and(|node| {
+                let control = kind == HandlerKind::Click
+                    && node
+                        .control
+                        .as_ref()
+                        .is_some_and(|control| control.is_clickable());
+                control || slot(node, kind).is_some()
+            })
         })
     }
 
@@ -93,9 +125,18 @@ impl Inner {
         match self.drag {
             Some(Drag::Select { .. }) => return CursorIcon::Text,
             Some(Drag::Thumb { .. }) => return CursorIcon::Default,
+            // The captor keeps its shape wherever the pointer goes.
+            Some(Drag::Capture { id }) => {
+                return self
+                    .ancestors(id)
+                    .iter()
+                    .find_map(|id| self.nodes.get(*id).and_then(|node| node.cursor))
+                    .unwrap_or_default();
+            }
             None => {}
         }
-        let over_scrollbar = self.hovered.iter().any(|id| {
+        let hovered = self.enabled_part(&self.hovered);
+        let over_scrollbar = hovered.iter().any(|id| {
             self.scrollbars(*id)
                 .iter()
                 .any(|bar| bar.track.contains(self.pointer))
@@ -103,7 +144,7 @@ impl Inner {
         if over_scrollbar {
             return CursorIcon::Default;
         }
-        self.hovered
+        hovered
             .iter()
             .find_map(|id| self.nodes.get(*id).and_then(|node| node.cursor))
             .unwrap_or_default()
@@ -186,10 +227,15 @@ fn update_hover(tree: &Shared, chain: Vec<ElementId>, position: Point) {
 }
 
 pub(crate) fn moved(tree: &Shared, position: Point) {
-    let chain = tree.borrow().hit_chain(position);
-    update_hover(tree, chain, position);
+    let hit = tree.borrow().hit_chain(position);
+    update_hover(tree, hit.clone(), position);
     let drag = tree.borrow().drag;
     match drag {
+        Some(Drag::Capture { id }) => {
+            let event = pointer_event(tree, id, position, 0);
+            control::send(tree, id, &ControlEvent::PointerDrag(&event));
+            return;
+        }
         Some(Drag::Select {
             editor: id,
             unit,
@@ -210,6 +256,8 @@ pub(crate) fn moved(tree: &Shared, position: Point) {
         }
         None => {}
     }
+    tree.borrow_mut().track_pressed(&hit);
+    settle(tree);
     let chain = tree.borrow().input_chain(position);
     dispatch_nearest(tree, &chain, HandlerKind::Move, position, None, 0);
 }
@@ -304,6 +352,10 @@ fn press_scrollbar(tree: &Shared, chain: &[ElementId], position: Point) -> bool 
 }
 
 pub(crate) fn pressed(tree: &Shared, position: Point, button: MouseButton, modifiers: Modifiers) {
+    if overlay::press_outside(tree, position) {
+        tree.borrow_mut().swallowed = Some(button);
+        return;
+    }
     let hover_chain = tree.borrow().hit_chain(position);
     update_hover(tree, hover_chain, position);
     let chain = tree.borrow().input_chain(position);
@@ -329,7 +381,8 @@ pub(crate) fn pressed(tree: &Shared, position: Point, button: MouseButton, modif
     };
     set_focus(tree, focus_target, false);
 
-    {
+    // Only the left button shows elements pressed and clicks them.
+    if button == MouseButton::Left {
         let mut inner = tree.borrow_mut();
         let pressed: Vec<ElementId> = chain
             .iter()
@@ -348,6 +401,10 @@ pub(crate) fn pressed(tree: &Shared, position: Point, button: MouseButton, modif
     }
     settle(tree);
 
+    if button == MouseButton::Left {
+        press_controls(tree, &chain, position, clicks);
+    }
+
     let editor_target = {
         let inner = tree.borrow();
         chain.first().copied().filter(|id| {
@@ -364,8 +421,10 @@ pub(crate) fn pressed(tree: &Shared, position: Point, button: MouseButton, modif
         settle(tree);
     }
 
-    let target = tree.borrow_mut().nearest(&chain, HandlerKind::Click);
-    tree.borrow_mut().pressed = target.map(|target| (target, button));
+    if button == MouseButton::Left {
+        let target = tree.borrow_mut().nearest(&chain, HandlerKind::Click);
+        tree.borrow_mut().pressed = target;
+    }
     dispatch_nearest(
         tree,
         &chain,
@@ -376,22 +435,63 @@ pub(crate) fn pressed(tree: &Shared, position: Point, button: MouseButton, modif
     );
 }
 
-pub(crate) fn released(tree: &Shared, position: Point, button: MouseButton) {
-    let hover_chain = tree.borrow().hit_chain(position);
-    update_hover(tree, hover_chain, position);
-    let clicks = {
+/// Offers a press to the controls under the pointer, from the deepest, until one uses it.
+fn press_controls(tree: &Shared, chain: &[ElementId], position: Point, clicks: u32) {
+    for &id in chain {
+        let event = pointer_event(tree, id, position, clicks);
+        if control::send(tree, id, &ControlEvent::PointerDown(&event)) == Propagation::Stop {
+            break;
+        }
+    }
+}
+
+/// Ends every press and drag without a release.
+pub(crate) fn cancel(tree: &Shared) {
+    control::cancel_capture(tree);
+    {
         let mut inner = tree.borrow_mut();
-        // A press on a scrollbar never sets a click target, so ending its drag clicks nothing.
         if inner.drag.take().is_some() {
             inner.needs_paint = true;
         }
-        let released = std::mem::take(&mut inner.pressed_chain);
-        for id in released {
-            inner.update_interaction(id, |state, value| state.pressed = value, false);
+        inner.pressed = None;
+        inner.release_pressed();
+    }
+    settle(tree);
+}
+
+pub(crate) fn released(tree: &Shared, position: Point, button: MouseButton) {
+    if tree.borrow().swallowed == Some(button) {
+        tree.borrow_mut().swallowed = None;
+        return;
+    }
+    let hover_chain = tree.borrow().hit_chain(position);
+    update_hover(tree, hover_chain, position);
+    let (clicks, captor) = {
+        let mut inner = tree.borrow_mut();
+        let mut captor = None;
+        if button == MouseButton::Left {
+            // A press on a scrollbar never sets a click target, so ending its drag clicks
+            // nothing.
+            if let Some(drag) = inner.drag.take() {
+                inner.needs_paint = true;
+                if let Drag::Capture { id } = drag {
+                    captor = Some(id);
+                }
+            }
+            inner.release_pressed();
         }
-        inner.clicks.count
+        (inner.clicks.count, captor)
     };
     settle(tree);
+    if let Some(id) = captor {
+        let inside = tree.borrow().hit_chain(position).contains(&id);
+        let event = pointer_event(tree, id, position, clicks);
+        let release = ControlEvent::PointerUp {
+            event: &event,
+            inside,
+        };
+        control::send(tree, id, &release);
+    }
     let chain = tree.borrow().input_chain(position);
     dispatch_nearest(
         tree,
@@ -401,11 +501,22 @@ pub(crate) fn released(tree: &Shared, position: Point, button: MouseButton) {
         Some(button),
         clicks,
     );
+    if button != MouseButton::Left {
+        return;
+    }
     let pressed = tree.borrow_mut().pressed.take();
-    if let Some((target, pressed_button)) = pressed
-        && pressed_button == button
+    if let Some(target) = pressed
         && chain.contains(&target)
     {
+        let clickable = tree
+            .borrow()
+            .nodes
+            .get(target)
+            .and_then(|node| node.control.as_ref())
+            .is_some_and(|control| control.is_clickable());
+        if clickable {
+            control::send(tree, target, &ControlEvent::Click);
+        }
         call(
             tree,
             target,
@@ -419,14 +530,37 @@ pub(crate) fn released(tree: &Shared, position: Point, button: MouseButton) {
 
 pub(crate) fn left(tree: &Shared, position: Point) {
     update_hover(tree, Vec::new(), position);
-    let mut inner = tree.borrow_mut();
-    inner.pressed = None;
-    let released = std::mem::take(&mut inner.pressed_chain);
-    for id in released {
-        inner.update_interaction(id, |state, value| state.pressed = value, false);
-    }
-    drop(inner);
+    // The press goes on: the button may still be released back over the element.
+    tree.borrow_mut().track_pressed(&[]);
     settle(tree);
+}
+
+/// Clicks an element without a pointer, as an assistive technology does. Returns false
+/// when it takes no clicks.
+pub(crate) fn click(tree: &Shared, id: ElementId, position: Point) -> bool {
+    let (clickable, handled) = {
+        let mut inner = tree.borrow_mut();
+        let Some(node) = inner.nodes.get_mut(id) else {
+            return false;
+        };
+        let clickable = node
+            .control
+            .as_ref()
+            .is_some_and(|control| control.is_clickable());
+        (clickable, node.handlers.click.is_some())
+    };
+    if clickable {
+        control::send(tree, id, &ControlEvent::Click);
+    }
+    call(
+        tree,
+        id,
+        HandlerKind::Click,
+        position,
+        Some(MouseButton::Left),
+        1,
+    );
+    clickable || handled
 }
 
 /// The wheel turned or the touchpad scrolled over `position`. The innermost scroll container

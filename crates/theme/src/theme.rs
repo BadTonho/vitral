@@ -138,6 +138,7 @@ impl Theme {
         let accent = accent.with_alpha(1.0);
         let surface = self.colors.surface;
         let mut accent = with_contrast(accent, surface, 3.0);
+        accent = with_contrast(accent, self.colors.raised_surface, 3.0);
         // Text on the accent must read; when neither black nor white does, move the accent.
         if contrast_ratio(readable_on(accent), accent) < 4.5 {
             accent = with_contrast(accent, readable_on(accent), 4.5);
@@ -184,6 +185,11 @@ fn colors(mode: Mode) -> ColorRoles {
                 accent,
                 accent_text: Color::WHITE,
                 border: hex("#d3d7de"),
+                control_border: hex("#767d89"),
+                danger_text: hex("#ffffff"),
+                disabled_text: hex("#858b95"),
+                disabled_surface: hex("#eceef1"),
+                disabled_border: hex("#d3d7de"),
                 focus_ring: accent,
                 danger: hex("#c42b2b"),
                 warning: hex("#9a5b00"),
@@ -202,6 +208,11 @@ fn colors(mode: Mode) -> ColorRoles {
                 accent,
                 accent_text: hex("#0b0d12"),
                 border: hex("#353a45"),
+                control_border: hex("#767d8a"),
+                danger_text: hex("#0b0d12"),
+                disabled_text: hex("#767c87"),
+                disabled_surface: hex("#24272e"),
+                disabled_border: hex("#353a45"),
                 focus_ring: accent,
                 danger: hex("#ff7070"),
                 warning: hex("#f0b44c"),
@@ -218,6 +229,11 @@ fn colors(mode: Mode) -> ColorRoles {
             accent: hex("#0037b3"),
             accent_text: Color::WHITE,
             border: Color::BLACK,
+            control_border: hex("#000000"),
+            danger_text: hex("#ffffff"),
+            disabled_text: hex("#595959"),
+            disabled_surface: hex("#ebebeb"),
+            disabled_border: hex("#595959"),
             focus_ring: hex("#0037b3"),
             danger: hex("#9e0000"),
             warning: hex("#6b3d00"),
@@ -233,6 +249,11 @@ fn colors(mode: Mode) -> ColorRoles {
             accent: hex("#ffd400"),
             accent_text: Color::BLACK,
             border: Color::WHITE,
+            control_border: hex("#ffffff"),
+            danger_text: hex("#000000"),
+            disabled_text: hex("#a6a6a6"),
+            disabled_surface: hex("#1c1c1c"),
+            disabled_border: hex("#a6a6a6"),
             focus_ring: hex("#ffd400"),
             danger: hex("#ff8080"),
             warning: hex("#ffd400"),
@@ -354,9 +375,15 @@ fn materials(variant: Variant, mode: Mode, colors: &ColorRoles) -> Materials {
     }
 }
 
-/// Checks the text colors of a theme against its surfaces and returns the pairs below
-/// `minimum`, as `(text role, surface role, ratio)`. Used by tests and by applications that
-/// build their own palettes.
+/// The least contrast of what identifies a control or a state, as WCAG asks of graphics.
+const GRAPHIC_CONTRAST: f32 = 3.0;
+/// The least contrast of disabled text, which WCAG exempts, so it stays legible.
+const DISABLED_CONTRAST: f32 = 2.0;
+
+/// Checks the colors of a theme and returns the pairs that contrast too little, as
+/// `(foreground role, background role, ratio)`. Text must reach `minimum`; control
+/// outlines and the accent must reach 3:1 against the surfaces, and disabled text 2:1.
+/// Used by tests and by applications that build their own palettes.
 pub fn contrast_problems(
     colors: &ColorRoles,
     minimum: f32,
@@ -381,9 +408,40 @@ pub fn contrast_problems(
             }
         }
     }
-    let on_accent = contrast_ratio(colors.accent_text, colors.accent);
-    if on_accent < minimum {
-        problems.push(("accent_text", "accent", on_accent));
+    let graphics = [
+        ("control_border", colors.control_border),
+        ("accent", colors.accent),
+    ];
+    for (name, color) in graphics {
+        for (surface_name, surface) in surfaces {
+            let ratio = contrast_ratio(color, surface);
+            if ratio < GRAPHIC_CONTRAST {
+                problems.push((name, surface_name, ratio));
+            }
+        }
+    }
+    let pairs = [
+        (
+            ("accent_text", colors.accent_text),
+            ("accent", colors.accent),
+            minimum,
+        ),
+        (
+            ("danger_text", colors.danger_text),
+            ("danger", colors.danger),
+            minimum,
+        ),
+        (
+            ("disabled_text", colors.disabled_text),
+            ("disabled_surface", colors.disabled_surface),
+            DISABLED_CONTRAST,
+        ),
+    ];
+    for ((text_name, text), (back_name, back), least) in pairs {
+        let ratio = contrast_ratio(text, back);
+        if ratio < least {
+            problems.push((text_name, back_name, ratio));
+        }
     }
     // Selected text keeps the normal text color over the translucent selection.
     let selected = composite(colors.selection, colors.surface);

@@ -75,6 +75,34 @@ impl Border {
     }
 }
 
+/// A line drawn around the outside of a box, such as a focus ring. It takes no space.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Outline {
+    pub width: f32,
+    /// The space between the box and the line.
+    pub offset: f32,
+    pub color: Color,
+}
+
+impl Outline {
+    pub const fn new(width: f32, offset: f32, color: Color) -> Self {
+        Self {
+            width,
+            offset,
+            color,
+        }
+    }
+
+    pub fn is_visible(self) -> bool {
+        self.width > 0.0 && self.color.a > 0.0
+    }
+
+    /// How far the line reaches beyond the box on each side.
+    pub fn extent(self) -> f32 {
+        (self.width + self.offset).max(0.0)
+    }
+}
+
 /// A soft shadow drawn behind a box.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Shadow {

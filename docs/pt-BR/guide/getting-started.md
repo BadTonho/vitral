@@ -50,6 +50,16 @@ fn contador() -> impl View {
 - `.on_click` roda quando o botão é pressionado e solto sobre ele.
 - `.grow(1.0).center()` faz a coluna ocupar a janela e centraliza o conteúdo.
 
+## Use componentes
+
+[Os componentes básicos](components.md) vêm com o visual do Vitral e suporte completo a teclado e leitores de tela:
+
+```rust
+button("Somar")
+    .emphasis(Emphasis::Primary)
+    .on_click(move || count.update(|count| *count += 1))
+```
+
 ## Reaja ao ponteiro
 
 Propriedades passadas como closures acompanham sinais, então efeitos de hover não precisam de suporte especial:
@@ -83,6 +93,11 @@ cargo run -p vitral --example form
 cargo run -p vitral --example notes
 cargo run -p vitral --example log_viewer
 cargo run -p vitral --example themes
+cargo run -p vitral --example gallery
+cargo run -p vitral --example preferences
+cargo run -p vitral --example order_form
+cargo run -p vitral --example dashboard
+cargo run -p vitral --example custom_look
 ```
 
 - `hello` e `counter`: o básico acima, nas cores do tema.
@@ -90,6 +105,11 @@ cargo run -p vitral --example themes
 - `notes`: uma lista de notas e um editor de várias linhas, com desfazer, área de transferência e atalhos.
 - `log_viewer`: 100.000 linhas numa lista virtual com filtro.
 - `themes`: as variantes e os modos do tema, trocados em tempo de execução.
+- `gallery`: todos os componentes e estados, trocando de estilo e modo.
+- `preferences`: as configurações de um player de mídia.
+- `order_form`: um formulário de negócios com validação e total.
+- `dashboard`: barras de progresso e gráficos desenhados em imagens.
+- `custom_look`: um menu de jogo com visual próprio sobre os componentes sem estilo.
 
 ## Próximos passos
 
@@ -97,4 +117,4 @@ cargo run -p vitral --example themes
 - [Reatividade](../architecture/reactivity.md): sinais, efeitos, memos e escopos em detalhe.
 - [Renderização](../architecture/rendering.md): como caixas, sombras e texto são desenhados.
 - [Foco, teclado e atalhos](focus-and-keyboard.md), [edição de texto](text-editing.md), [rolagem e listas](scrolling-and-lists.md) e [temas](theming.md).
-- [Roadmap](../roadmap/roadmap.md): o que vem a seguir, como componentes prontos.
+- [Roadmap](../roadmap/roadmap.md): o que vem a seguir, como animações, menus e diálogos.

@@ -1,6 +1,6 @@
 # Edição de Texto
 
-`text_edit` é um texto editável ligado a um sinal. Ele oferece o comportamento de um campo de texto; molduras, textos de exemplo e rótulos vêm da aplicação ou dos componentes de um estágio posterior.
+`text_edit` é um texto editável ligado a um sinal. Ele oferece o comportamento de um campo de texto; molduras e rótulos vêm da aplicação ou dos [campos de texto e número](components.md).
 
 ```rust
 let name = signal(String::new());
@@ -15,6 +15,10 @@ Digitar muda o sinal, e mudar o sinal substitui o texto (levando o cursor ao fim
 
 - `.multiline()` aceita quebras de linha: Enter insere uma e linhas longas quebram. Sem isso, Enter chama `.on_submit`, e quebras de linha em texto colado viram espaços.
 - `.read_only(prop)` deixa o texto ser selecionado e copiado, mas não alterado.
+- `.placeholder(texto)` mostra uma dica enquanto o campo está vazio; ela nunca é o valor.
+- `.max_length(n)` limita o que o usuário pode inserir, contado em caracteres como são vistos (grafemas), e `.input_filter(f)` muda o que é digitado ou colado antes de entrar. Nenhum dos dois limita o que a aplicação define.
+- `.password(prop)` mostra pontos, não deixa copiar nem recortar o texto, trata-o como uma única palavra e pede ao sistema que o trate como senha.
+- `.on_change(f)` roda depois de cada mudança feita pelo usuário, quando o sinal já tem o texto novo.
 - Os métodos de estilo de texto (`font_size`, `family`, `weight`, `color`, `text_style`) se aplicam ao texto editado.
 
 ## O que ele trata

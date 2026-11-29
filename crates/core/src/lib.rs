@@ -3,10 +3,12 @@
 //! This crate has no dependencies and knows nothing about windows, the GPU or any
 //! application built with the framework.
 
+mod bitmap;
 mod color;
 mod geometry;
 mod paint;
 
+pub use bitmap::{Bitmap, BitmapError};
 pub use color::{Color, ParseColorError};
 pub use geometry::{Edges, Point, Rect, Size};
-pub use paint::{Border, Corners, Shadow};
+pub use paint::{Border, Corners, Outline, Shadow};

@@ -5,11 +5,14 @@ use super::{
     ElementId, ViewError,
     node::{Drag, EditorState, Inner, NodeKind, SelectUnit, Shared, set_later, settle},
 };
-use crate::action::{CaretMove, DeleteTarget, EditAction};
+use crate::{
+    action::{CaretMove, DeleteTarget, EditAction},
+    semantics::{TextCharacter, TextLine},
+};
 use std::ops::Range;
-use vitral_core::{Point, Rect, Size};
+use vitral_core::{Color, Point, Rect, Size};
 use vitral_render::{BoxPaint, Scene};
-use vitral_text::{Display, Movement, TextLayout, TextSystem};
+use vitral_text::{CharacterBox, Display, Movement, TextLayout, TextSystem};
 
 /// How wide the caret is drawn.
 const CARET_WIDTH: f32 = 1.5;
@@ -51,6 +54,74 @@ pub(crate) fn geometry(inner: &Inner, id: ElementId) -> Option<EditorGeometry> {
     })
 }
 
+/// The visual lines of an editor's content as shown, without a composition, for assistive
+/// technologies.
+pub(crate) fn text_lines(inner: &Inner, id: ElementId) -> Vec<TextLine> {
+    let Some(node) = inner.nodes.get(id) else {
+        return Vec::new();
+    };
+    let (Some(editor), Some(rect)) = (node.editor(), inner.layout.rect(id)) else {
+        return Vec::new();
+    };
+    let content = rect.inset(node.layout.padding);
+    let shown = editor.buffer.shown_text();
+    let layout = inner
+        .text
+        .borrow_mut()
+        .layout(&shown, &editor.style, wrap_width(editor, content));
+    let left = content.origin.x - editor.scroll_x;
+    layout
+        .line_boxes(&shown)
+        .into_iter()
+        .map(|line| {
+            let right = line
+                .characters
+                .iter()
+                .map(|character| character.x + character.width)
+                .fold(0.0_f32, f32::max);
+            let words = if editor.buffer.is_masked() {
+                Vec::new()
+            } else {
+                word_starts(&shown, &line.range, &line.characters)
+            };
+            TextLine {
+                bounds: Rect::new(left, content.origin.y + line.top, right, line.height),
+                characters: line
+                    .characters
+                    .iter()
+                    .map(|character| TextCharacter {
+                        length: character.length,
+                        x: character.x,
+                        width: character.width,
+                    })
+                    .collect(),
+                word_starts: words,
+                range: line.range,
+            }
+        })
+        .collect()
+}
+
+/// The indices of the characters of a line that start a word: a letter or digit after
+/// something else.
+fn word_starts(text: &str, range: &Range<usize>, characters: &[CharacterBox]) -> Vec<usize> {
+    let word = |text: &str| text.chars().next().is_some_and(char::is_alphanumeric);
+    let mut offset = range.start;
+    let mut starts = Vec::new();
+    for (index, character) in characters.iter().enumerate() {
+        let end = offset + character.length;
+        let after_word = text[..offset]
+            .chars()
+            .next_back()
+            .is_some_and(char::is_alphanumeric);
+        if word(&text[offset..end]) && !after_word {
+            starts.push(index);
+        }
+        offset = end;
+    }
+    starts
+}
+
 /// The size an editor's content needs, for layout. At least one line tall, with room for
 /// the caret at the end.
 pub(crate) fn measure(text: &mut TextSystem, editor: &EditorState, max_width: Option<f32>) -> Size {
@@ -60,7 +131,12 @@ pub(crate) fn measure(text: &mut TextSystem, editor: &EditorState, max_width: Op
     } else {
         None
     };
-    let measured = text.measure(&display.text, &editor.style, width);
+    let mut measured = text.measure(&display.text, &editor.style, width);
+    if display.text.is_empty() && !editor.placeholder.is_empty() {
+        // Room for the hint shown in place of the text.
+        let hint = text.measure(&editor.placeholder, &editor.style, width);
+        measured = Size::new(hint.width, hint.height);
+    }
     Size::new(
         (measured.width + CARET_WIDTH).ceil(),
         measured.height.max(editor.style.line_height_px()).ceil(),
@@ -76,8 +152,18 @@ fn edited(inner: &mut Inner, id: ElementId, text_changed: bool) {
     editor.activity = now;
     let value = editor.value;
     let text = editor.buffer.text().to_owned();
+    let on_change = editor.on_change.clone();
     if text_changed {
-        inner.defer(set_later(value, text));
+        inner.defer(set_later(value, text.clone()));
+        if let Some(on_change) = on_change {
+            // After the signal holds the new text. A handler that changes the text itself
+            // is not called again while running.
+            inner.defer(move || {
+                if let Ok(mut on_change) = on_change.try_borrow_mut() {
+                    on_change(&text);
+                }
+            });
+        }
         inner.layout.mark_dirty(id);
         inner.needs_layout = true;
     }
@@ -102,11 +188,12 @@ fn caret_move(movement: CaretMove) -> Option<Movement> {
 fn layout_target(inner: &mut Inner, id: ElementId, movement: CaretMove) -> Option<usize> {
     let geometry = geometry(inner, id)?;
     let editor = inner.nodes.get_mut(id)?.editor_mut()?;
-    let focus = editor.buffer.selection().focus;
+    // The layout shows the text as displayed, which a mask changes.
+    let focus = editor.buffer.to_shown(editor.buffer.selection().focus);
     let layout = &geometry.layout;
     let caret = layout.caret_rect(focus);
     let x = *editor.preferred_x.get_or_insert(caret.origin.x);
-    let text_len = editor.buffer.text().len();
+    let text_len = geometry.display.text.len();
     let lines = |count: usize, up: bool| {
         let mut offset = focus;
         for _ in 0..count.max(1) {
@@ -124,7 +211,7 @@ fn layout_target(inner: &mut Inner, id: ElementId, movement: CaretMove) -> Optio
         offset
     };
     let page = ((geometry.content.size.height / layout.line_height()).floor() as usize).max(1);
-    Some(match movement {
+    let target = match movement {
         CaretMove::Up => lines(1, true),
         CaretMove::Down => lines(1, false),
         CaretMove::PageUp => lines(page, true),
@@ -138,7 +225,8 @@ fn layout_target(inner: &mut Inner, id: ElementId, movement: CaretMove) -> Optio
             layout.line_range(focus).end
         }
         _ => return None,
-    })
+    };
+    Some(editor.buffer.from_shown(target))
 }
 
 /// Runs an editing action on an editor. Returns false when the element is not an editor.
@@ -153,6 +241,12 @@ pub(crate) fn handle_action(tree: &Shared, id: ElementId, action: EditAction) ->
     }
     let read_only = editor.read_only;
     let multiline = editor.buffer.is_multiline();
+    let claimed = !multiline
+        && inner
+            .nodes
+            .get(id)
+            .and_then(|node| node.control.as_ref())
+            .is_some_and(|control| control.claims_vertical_keys());
     match action {
         EditAction::Move(movement) | EditAction::Select(movement) => {
             let extend = matches!(action, EditAction::Select(_));
@@ -160,6 +254,9 @@ pub(crate) fn handle_action(tree: &Shared, id: ElementId, action: EditAction) ->
                 movement,
                 CaretMove::Up | CaretMove::Down | CaretMove::PageUp | CaretMove::PageDown
             );
+            if claimed && vertical && !extend {
+                return false;
+            }
             let target = match caret_move(movement) {
                 Some(simple) => {
                     let editor = editor_mut(&mut inner, id);
@@ -221,6 +318,10 @@ pub(crate) fn handle_action(tree: &Shared, id: ElementId, action: EditAction) ->
             edited(&mut inner, id, changed);
         }
         EditAction::Copy | EditAction::Cut => {
+            // A password never reaches the clipboard.
+            if editor.buffer.is_masked() {
+                return true;
+            }
             let cut = action == EditAction::Cut && !read_only;
             let editor = editor_mut(&mut inner, id);
             if editor.buffer.selection().is_empty() {
@@ -252,9 +353,9 @@ pub(crate) fn handle_action(tree: &Shared, id: ElementId, action: EditAction) ->
                     else {
                         return true;
                     };
-                    editor.buffer.paste(&text);
+                    let changed = editor.buffer.paste(&text);
                     editor.preferred_x = None;
-                    edited(&mut inner, id, true);
+                    edited(&mut inner, id, changed);
                 }
                 Ok(_) => {}
                 Err(error) => inner.errors.push(ViewError::Clipboard(error)),
@@ -264,9 +365,9 @@ pub(crate) fn handle_action(tree: &Shared, id: ElementId, action: EditAction) ->
             if multiline {
                 if !read_only {
                     let editor = editor_mut(&mut inner, id);
-                    editor.buffer.insert("\n");
+                    let changed = editor.buffer.insert("\n");
                     editor.preferred_x = None;
-                    edited(&mut inner, id, true);
+                    edited(&mut inner, id, changed);
                 }
             } else if action == EditAction::Enter {
                 drop(inner);
@@ -322,9 +423,46 @@ pub(crate) fn insert_text(tree: &Shared, id: ElementId, text: &str) -> bool {
     if text.is_empty() {
         return true;
     }
-    editor.buffer.insert(text);
+    let changed = editor.buffer.insert(text);
     editor.preferred_x = None;
-    edited(&mut inner, id, true);
+    edited(&mut inner, id, changed);
+    true
+}
+
+/// Replaces the whole content of an editor, as the user would. Returns false for read-only
+/// ones.
+pub(crate) fn replace_all(tree: &Shared, id: ElementId, text: &str) -> bool {
+    let mut inner = tree.borrow_mut();
+    let Some(editor) = inner.nodes.get_mut(id).and_then(|node| node.editor_mut()) else {
+        return false;
+    };
+    if editor.read_only {
+        return false;
+    }
+    editor.buffer.set_preedit("", None);
+    editor.buffer.select_all();
+    let changed = if text.is_empty() {
+        editor.buffer.cut().is_some()
+    } else {
+        editor.buffer.paste(text)
+    };
+    editor.preferred_x = None;
+    edited(&mut inner, id, changed);
+    true
+}
+
+/// Selects text by byte offsets into the text as shown, which are limited to it.
+pub(crate) fn select(tree: &Shared, id: ElementId, anchor: usize, focus: usize) -> bool {
+    let mut inner = tree.borrow_mut();
+    let Some(editor) = inner.nodes.get_mut(id).and_then(|node| node.editor_mut()) else {
+        return false;
+    };
+    editor.buffer.set_preedit("", None);
+    let anchor = editor.buffer.from_shown(anchor);
+    let focus = editor.buffer.from_shown(focus);
+    editor.buffer.select(anchor, focus);
+    editor.preferred_x = None;
+    edited(&mut inner, id, false);
     true
 }
 
@@ -353,15 +491,19 @@ pub(crate) fn commit(tree: &Shared, id: ElementId, text: &str) {
         editor.buffer.set_preedit("", None);
         return;
     }
-    editor.buffer.commit(text);
-    edited(&mut inner, id, true);
+    // The composition disappears even when nothing of it is let in.
+    let changed = editor.buffer.commit(text);
+    inner.layout.mark_dirty(id);
+    inner.needs_layout = true;
+    edited(&mut inner, id, changed);
 }
 
 /// The buffer offset under a window position.
 fn offset_at(inner: &Inner, id: ElementId, point: Point) -> Option<usize> {
     let geometry = geometry(inner, id)?;
     let local = Point::new(point.x - geometry.origin.x, point.y - geometry.origin.y);
-    Some(geometry.layout.hit(local))
+    let shown = geometry.layout.hit(local);
+    Some(inner.nodes.get(id)?.editor()?.buffer.from_shown(shown))
 }
 
 /// A press in an editor: places the caret, or selects a word or a paragraph for double and
@@ -485,7 +627,7 @@ pub(crate) fn keep_caret_visible(inner: &mut Inner, id: ElementId) {
 }
 
 /// Draws an editor: selection, text, composition underline and caret.
-pub(crate) fn paint(inner: &Inner, id: ElementId, scene: &mut Scene) {
+pub(crate) fn paint(inner: &Inner, id: ElementId, color: Color, scene: &mut Scene) {
     let Some(node) = inner.nodes.get(id) else {
         return;
     };
@@ -496,7 +638,6 @@ pub(crate) fn paint(inner: &Inner, id: ElementId, scene: &mut Scene) {
         return;
     };
     let colors = &inner.theme.colors;
-    let color = editor.color.unwrap_or(colors.text);
     let focused = inner.focused == Some(id);
     scene.push_clip(geometry.content.expanded(CARET_WIDTH));
     let at = |rect: Rect| rect.translated(geometry.origin);
@@ -511,6 +652,14 @@ pub(crate) fn paint(inner: &Inner, id: ElementId, scene: &mut Scene) {
         {
             scene.draw_box(at(rect), selection);
         }
+    }
+    if geometry.display.text.is_empty() && !editor.placeholder.is_empty() {
+        let hint = inner.text.borrow_mut().layout(
+            &editor.placeholder,
+            &editor.style,
+            wrap_width(editor, geometry.content),
+        );
+        scene.draw_text(hint, geometry.content.origin, colors.muted_text);
     }
     scene.draw_text(geometry.layout.clone(), geometry.origin, color);
     if !geometry.display.preedit.is_empty() {

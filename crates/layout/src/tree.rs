@@ -33,6 +33,8 @@ pub struct LayoutTree<Id: Copy + Eq + Hash> {
     taffy: TaffyTree<NodeData<Id>>,
     nodes: HashMap<Id, NodeId>,
     rects: HashMap<Id, Rect>,
+    /// Where translated nodes are moved to, from where the layout put them.
+    translations: HashMap<Id, Point>,
     /// How far each scrolled node's content is moved up and left.
     offsets: HashMap<Id, Point>,
     /// The largest offset each scroll container accepts, from the last layout.
@@ -53,6 +55,7 @@ impl<Id: Copy + Eq + Hash> LayoutTree<Id> {
             taffy: TaffyTree::new(),
             nodes: HashMap::new(),
             rects: HashMap::new(),
+            translations: HashMap::new(),
             offsets: HashMap::new(),
             ranges: HashMap::new(),
             last_root: None,
@@ -96,6 +99,7 @@ impl<Id: Copy + Eq + Hash> LayoutTree<Id> {
             let _ = self.taffy.remove(node);
         }
         self.rects.remove(&id);
+        self.translations.remove(&id);
         self.offsets.remove(&id);
         self.ranges.remove(&id);
     }
@@ -166,6 +170,18 @@ impl<Id: Copy + Eq + Hash> LayoutTree<Id> {
         self.rects.get(&id).copied()
     }
 
+    /// Moves a node and everything in it by `translation` from where the layout puts it,
+    /// at once, without a new layout; for content placed after the layout, such as a
+    /// popup. Returns whether it changed.
+    pub fn set_translation(&mut self, id: Id, translation: Point) -> bool {
+        if self.translations.get(&id).copied().unwrap_or_default() == translation {
+            return false;
+        }
+        self.translations.insert(id, translation);
+        self.refresh_rects();
+        true
+    }
+
     /// How far a node's content can scroll on each axis, from the last layout: zero when it
     /// fits, or when the node's overflow on that axis is not [`Overflow::Scroll`].
     pub fn scroll_range(&self, id: Id) -> Size {
@@ -221,7 +237,13 @@ impl<Id: Copy + Eq + Hash> LayoutTree<Id> {
         let Ok(layout) = self.taffy.layout(node) else {
             return;
         };
-        let origin = parent_origin + Point::new(layout.location.x, layout.location.y);
+        let translation = self
+            .taffy
+            .get_node_context(node)
+            .and_then(|data| self.translations.get(&data.id))
+            .copied()
+            .unwrap_or_default();
+        let origin = parent_origin + Point::new(layout.location.x, layout.location.y) + translation;
         let rect = Rect::new(origin.x, origin.y, layout.size.width, layout.size.height);
         let available = Size::new(layout.scroll_width(), layout.scroll_height());
         let mut content_origin = origin;

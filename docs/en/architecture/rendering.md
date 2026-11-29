@@ -8,19 +8,27 @@ A `Scene` lists primitives in painting order, in logical pixels: later items cov
 
 - **Box:** a rectangle with a background, a radius per corner and an optional border drawn inside its edge.
 - **Shadow:** a soft shadow for a box, with an offset, a blur distance and a spread.
+- **Stroke:** a line through three points with round ends, such as a check mark or an arrow head.
+- **Image:** part of a `Bitmap` stretched over a rectangle, with rounded corners.
 - **Text:** a shaped `TextLayout` from `vitral-text`, a position and a color.
 
 `push_clip` and `pop_clip` clip what is added in between; nested clips intersect. Fully transparent items are left out.
 
 ## One pipeline
 
-Every primitive becomes one instance of the same pipeline: six vertices covering its area, plus the data the fragment shader needs. Boxes, shadows and glyphs share a draw call, so painting order is kept for free: a button's text is always over its background.
+Every primitive becomes one instance of the same pipeline: six vertices covering its area, plus the data the fragment shader needs. Everything but images shares draw calls, so painting order is kept for free: a button's text is always over its background. Images split the instances into batches that bind their texture, in painting order, never reordered.
 
 - **Boxes** are signed distance fields. The edge is antialiased over one pixel at any size and scale, the corners are true circular arcs, and the border is the band between the edge and the edge moved inward by the border width.
 - **Shadows** are Gaussian-blurred boxes computed analytically with the error function: exact along straight edges, close around corners, and far cheaper than blurring in passes.
 - **Glyphs** come from two atlas textures: coverage masks for ordinary text, tinted with the text color, and RGBA images for color glyphs such as emoji, drawn as they are.
 
 Output is premultiplied alpha. Windows use a non-sRGB surface format when available, so colors look exactly as authored, as in other desktop toolkits.
+
+- **Strokes** are the union of two capsule distance fields in one instance, so translucent colors are not blended twice at the joint.
+
+## Images
+
+Each `Bitmap` gets its own texture with mipmaps, filtered linearly. Colors are premultiplied by alpha before the smaller copies are made, so transparent pixels do not bleed into edges. An image larger than the GPU takes is halved until it fits. Textures of images not drawn lately are dropped once they pass 128 MiB.
 
 ## Glyph atlases
 

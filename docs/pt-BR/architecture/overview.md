@@ -4,10 +4,13 @@
 
 ```
 vitral            ─► o que as aplicações usam: reexportações e um prelude
+  ├─► vitral-widgets  ─► os componentes básicos, sem estilo e no visual do Vitral
   │
 vitral-platform   ─► App, janelas, loop de eventos (winit), área de transferência, preferências do sistema
+  ├─► vitral-a11y     ─► a árvore semântica para o AccessKit e de volta
   │
-vitral-view       ─► árvore de elementos, construtores, entrada, foco, atalhos, edição, listas
+vitral-view       ─► árvore de elementos, construtores, entrada, foco, controles, camadas flutuantes,
+  │                   edição, listas, semântica
   ├─► vitral-reactive ─► sinais, memos, efeitos, escopos, contexto
   ├─► vitral-layout   ─► Flexbox, Grid e rolagem (taffy)
   ├─► vitral-theme    ─► tokens de tema, o tema do Vitral, o tipo das preferências do sistema
@@ -19,7 +22,9 @@ vitral-core       ─► geometria, cores, tipos de pintura (usado por todas, n�
 
 Cada crate pode ser usada e testada sem as que estão acima dela. `vitral-layout`, `vitral-text`, `vitral-theme` e `vitral-reactive` não precisam de janela nem de GPU; `vitral-view` também não, e é assim que o `vitral-testing` conduz interfaces inteiras nos testes.
 
-Ainda não começadas: `vitral-a11y` (estágio 3) e `vitral-animation` (estágio 4).
+Ainda não começada: `vitral-animation` (estágio 4).
+
+O `vitral-widgets` depende só do `vitral-view` e das crates abaixo dele: os componentes usam as mesmas primitivas públicas que outras crates de componentes podem usar. Veja [controles e camadas flutuantes](controls-and-overlays.md) e [acessibilidade](accessibility.md).
 
 O `vitral-theme` guarda apenas dados: os tokens, o tema do Vitral e o tipo `SystemPreferences`. Ler as preferências de cada sistema é trabalho da plataforma.
 
@@ -29,7 +34,7 @@ O `vitral-theme` guarda apenas dados: os tokens, o tema do Vitral e o tipo `Syst
 2. **Mudança.** Um sinal muda, normalmente dentro de um handler de evento. Os efeitos que o leem guardam o novo valor no elemento e marcam o que ele precisa: repintura (uma cor), novo layout (visibilidade) ou nova medição (conteúdo de texto).
 3. **Agendamento.** O runtime reativo chama seu hook de mudança; a plataforma acorda o loop de eventos e pede redesenho só às janelas cuja árvore mudou.
 4. **Layout.** `ViewTree::frame` só recalcula o layout se algo o marcou, medindo textos e editores com o `vitral-text`. As posições de rolagem são aplicadas, e o que depende do layout se atualiza: os handles de rolagem recebem o tamanho visível, as listas virtuais montam as linhas que entraram em vista e os editores mantêm o cursor visível. Isso se repete, poucas vezes no máximo, enquanto mudar a árvore.
-5. **Pintura.** A árvore é percorrida em ordem para uma `Scene`: em cada elemento, sua sombra, sua caixa, seu texto (ou, num editor, a seleção, o texto, o sublinhado da composição e o cursor), depois os filhos, recortados se o elemento recorta, e por fim suas barras de rolagem.
+5. **Pintura.** A árvore é percorrida em ordem para uma `Scene`: em cada elemento, sua sombra, sua caixa, seu texto, imagem ou linha (ou, num editor, a seleção, o texto, o sublinhado da composição e o cursor), depois os filhos, recortados se o elemento recorta, e por fim suas barras de rolagem e seu contorno. As camadas flutuantes abertas são pintadas depois da árvore toda. As tecnologias assistivas que estão ouvindo recebem então o que mudou.
 6. **Desenho.** O `Renderer` converte a cena em instâncias de GPU na escala da janela e as desenha numa única passada. Veja [renderização](rendering.md).
 
 A entrada faz o caminho inverso: a plataforma converte os eventos para pixels lógicos e tipos do Vitral, e a árvore os encaminha para handlers, foco, editores, contêineres de rolagem e ações. Veja [entrada](input.md).

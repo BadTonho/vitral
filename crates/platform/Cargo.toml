@@ -11,7 +11,9 @@ keywords.workspace = true
 categories.workspace = true
 
 [dependencies]
+accesskit_winit.workspace = true
 arboard.workspace = true
+vitral-a11y.workspace = true
 vitral-core.workspace = true
 vitral-reactive.workspace = true
 vitral-render.workspace = true
