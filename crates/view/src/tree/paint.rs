@@ -4,13 +4,48 @@ use super::{
     ElementId, editor,
     node::{Drag, Inner, NodeKind},
 };
-use vitral_core::{Corners, Rect};
+use crate::builder::Fit;
+use vitral_core::{Border, Color, Corners, Point, Rect, Size};
 use vitral_render::{BoxPaint, Scene};
 
 /// Space between a scrollbar thumb and the edges of its container.
 const SCROLLBAR_MARGIN: f32 = 2.0;
 /// The shortest a thumb gets, so it can always be grabbed.
 const MIN_THUMB: f32 = 24.0;
+
+/// Where an image of `natural` size is drawn in `content`, and which part of it shows, in
+/// fractions of the image.
+fn fit_image(content: Rect, natural: Size, fit: Fit) -> (Rect, Rect) {
+    let all = Rect::new(0.0, 0.0, 1.0, 1.0);
+    if natural.is_empty() || content.size.is_empty() {
+        return (Rect::new(content.origin.x, content.origin.y, 0.0, 0.0), all);
+    }
+    let across = content.size.width / natural.width;
+    let down = content.size.height / natural.height;
+    let scale = match fit {
+        Fit::Fill => return (content, all),
+        Fit::Contain => across.min(down),
+        Fit::Cover => across.max(down),
+        Fit::None => 1.0,
+    };
+    let size = Size::new(natural.width * scale, natural.height * scale);
+    // Along each axis: what sticks out is cut off both sides alike, and what falls short
+    // is centered.
+    let axis = |origin: f32, room: f32, length: f32| {
+        if length > room {
+            let shown = room / length;
+            (origin, room, (1.0 - shown) / 2.0, shown)
+        } else {
+            (origin + (room - length) / 2.0, length, 0.0, 1.0)
+        }
+    };
+    let (x, width, u, shown_u) = axis(content.origin.x, content.size.width, size.width);
+    let (y, height, v, shown_v) = axis(content.origin.y, content.size.height, size.height);
+    (
+        Rect::new(x, y, width, height),
+        Rect::new(u, v, shown_u, shown_v),
+    )
+}
 
 /// A scrollbar of a scroll container, in window coordinates.
 #[derive(Clone, Copy, Debug)]
@@ -101,7 +136,17 @@ impl Inner {
         bars
     }
 
-    pub(crate) fn paint(&self, id: ElementId, scene: &mut Scene) {
+    /// The text color an element receives from those around it.
+    pub(crate) fn inherited_color(&self, id: ElementId) -> Option<Color> {
+        self.ancestors(id)
+            .into_iter()
+            .skip(1)
+            .find_map(|ancestor| self.nodes.get(ancestor).and_then(|node| node.color))
+    }
+
+    /// Draws an element and what is inside it. `inherited` is the text color of the
+    /// nearest element around it that sets one.
+    pub(crate) fn paint(&self, id: ElementId, inherited: Option<Color>, scene: &mut Scene) {
         let Some(node) = self.nodes.get(id) else {
             return;
         };
@@ -114,31 +159,65 @@ impl Inner {
         if let Some(shadow) = node.shadow {
             scene.draw_shadow(rect, node.paint.corners, shadow);
         }
-        scene.draw_box(rect, node.paint);
+        // An image covers its background; its border is drawn over it.
+        let over_image = matches!(node.kind, NodeKind::Image(_)) && node.paint.border.is_visible();
+        if over_image {
+            scene.draw_box(
+                rect,
+                BoxPaint {
+                    border: Border::default(),
+                    ..node.paint
+                },
+            );
+        } else {
+            scene.draw_box(rect, node.paint);
+        }
+        let color = node.color.or(inherited);
+        let text_color = color.unwrap_or(self.theme.colors.text);
         match &node.kind {
-            NodeKind::Text {
-                content,
-                style,
-                color,
-            } => {
+            NodeKind::Text { content } => {
                 let content_rect = rect.inset(node.layout.padding);
                 // A little slack so rounding never wraps text that was measured on one line.
                 let layout = self.text.borrow_mut().layout(
                     content,
-                    style,
+                    &node.text_style,
                     Some(content_rect.size.width + 0.5),
                 );
-                let color = color.unwrap_or(self.theme.colors.text);
-                scene.draw_text(layout, content_rect.origin, color);
+                scene.draw_text(layout, content_rect.origin, text_color);
             }
-            NodeKind::Editor(_) => editor::paint(self, id, scene),
+            NodeKind::Editor(_) => editor::paint(self, id, text_color, scene),
+            NodeKind::Image(image) => {
+                if let Some(bitmap) = &image.bitmap {
+                    let content = rect.inset(node.layout.padding);
+                    let (area, source) = fit_image(content, image.natural_size(), image.fit);
+                    scene.draw_image(area, node.paint.corners, bitmap.clone(), source);
+                }
+            }
+            NodeKind::Stroke { points, width } => {
+                let points = points.map(|point| {
+                    Point::new(
+                        rect.origin.x + point.x * rect.size.width,
+                        rect.origin.y + point.y * rect.size.height,
+                    )
+                });
+                scene.draw_stroke(points, *width, text_color);
+            }
             NodeKind::Container => {}
+        }
+        if over_image {
+            scene.draw_box(
+                rect,
+                BoxPaint {
+                    background: Color::TRANSPARENT,
+                    ..node.paint
+                },
+            );
         }
         if node.clip {
             scene.push_clip(rect);
         }
         for &child in &node.children {
-            self.paint(child, scene);
+            self.paint(child, color, scene);
         }
         if node.clip {
             scene.pop_clip();
@@ -166,6 +245,28 @@ impl Inner {
                     },
                 );
             }
+        }
+        if let Some(outline) = node.outline.filter(|outline| outline.is_visible()) {
+            let extent = outline.extent();
+            let corners = node
+                .paint
+                .corners
+                .clamped(rect.size.width, rect.size.height);
+            // Rounded corners grow with the line; square ones stay square.
+            let grow = |radius: f32| if radius > 0.0 { radius + extent } else { 0.0 };
+            scene.draw_box(
+                rect.expanded(extent),
+                BoxPaint {
+                    corners: Corners {
+                        top_left: grow(corners.top_left),
+                        top_right: grow(corners.top_right),
+                        bottom_right: grow(corners.bottom_right),
+                        bottom_left: grow(corners.bottom_left),
+                    },
+                    border: Border::new(outline.width, outline.color),
+                    ..BoxPaint::default()
+                },
+            );
         }
     }
 }

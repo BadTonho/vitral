@@ -1,14 +1,17 @@
 //! Keyboard input: key handlers, shortcuts, actions, typed text and input methods.
 
 use super::{
-    ElementId, editor,
+    ElementId, control, editor,
     focus::move_focus,
     node::{Inner, Node, Shared, set_later, settle},
+    overlay,
 };
 use crate::{
     action::{AnyAction, EditAction, FocusAction, KeyBinding, ScrollAction},
     builder::{ActionHandler, KeyHandler},
+    control::{ControlAction, ControlEvent},
     event::{KeyEvent, LINE_SCROLL, Propagation},
+    overlay::DismissReason,
     shortcut::Keystroke,
 };
 use std::{any::TypeId, ops::Range};
@@ -73,14 +76,18 @@ pub(crate) fn key_down(tree: &Shared, event: &KeyEvent) -> bool {
         return true;
     }
     // 3. Shortcuts.
-    if shortcut(tree, &chain, event) {
+    tree.borrow_mut().shortcut_key = Some(event.clone());
+    let used = shortcut(tree, &chain, event);
+    tree.borrow_mut().shortcut_key = None;
+    if used {
         return true;
     }
-    // 4. Text for elements that handle it themselves.
+    // 4. Text for elements and controls that handle it themselves.
     if let Some(focused) = focused
         && let Some(text) = typed_text(event)
     {
-        return type_text(tree, focused, text);
+        return type_text(tree, focused, text)
+            || control::send(tree, focused, &ControlEvent::Text(text)) == Propagation::Stop;
     }
     false
 }
@@ -93,7 +100,9 @@ pub(crate) fn key_up(tree: &Shared, event: &KeyEvent) -> bool {
             return true;
         }
     }
-    false
+    let focused = tree.borrow().focused;
+    focused
+        .is_some_and(|id| control::send(tree, id, &ControlEvent::KeyUp(event)) == Propagation::Stop)
 }
 
 /// Sends typed or committed text to the element that takes it. Returns whether one did.
@@ -190,6 +199,16 @@ pub(crate) fn dispatch(tree: &Shared, action: &AnyAction) -> bool {
         if call_action_handler(tree, id, type_id, action) {
             return true;
         }
+        if let Some(&command) = action.downcast_ref::<ControlAction>() {
+            let key = tree.borrow().shortcut_key.clone();
+            let event = ControlEvent::Command {
+                action: command,
+                key: key.as_ref(),
+            };
+            if control::send(tree, id, &event) == Propagation::Stop {
+                return true;
+            }
+        }
         if let Some(edit) = action.downcast_ref::<EditAction>()
             && editor::handle_action(tree, id, *edit)
         {
@@ -207,7 +226,9 @@ pub(crate) fn dispatch(tree: &Shared, action: &AnyAction) -> bool {
         move_focus(tree, *direction);
         return true;
     }
-    false
+    // A cancel nothing else uses closes what floats on top.
+    action.downcast_ref::<ControlAction>() == Some(&ControlAction::Cancel)
+        && overlay::dismiss_top(tree, DismissReason::Escape)
 }
 
 fn call_action_handler(tree: &Shared, id: ElementId, type_id: TypeId, action: &AnyAction) -> bool {
@@ -300,7 +321,9 @@ pub(crate) fn ime_commit(tree: &Shared, text: &str) {
             editor::commit(tree, id, text);
             settle(tree);
         } else {
-            type_text(tree, id, text);
+            if !type_text(tree, id, text) {
+                control::send(tree, id, &ControlEvent::Text(text));
+            }
         }
     }
 }

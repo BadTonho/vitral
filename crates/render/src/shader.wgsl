@@ -10,6 +10,8 @@ struct Globals {
 @group(0) @binding(1) var mask_atlas: texture_2d<f32>;
 @group(0) @binding(2) var color_atlas: texture_2d<f32>;
 @group(0) @binding(3) var atlas_sampler: sampler;
+@group(1) @binding(0) var image_texture: texture_2d<f32>;
+@group(1) @binding(1) var image_sampler: sampler;
 
 struct InstanceIn {
     @builtin(vertex_index) corner: u32,
@@ -85,6 +87,12 @@ fn erf(x: f32) -> f32 {
     return sign(x) * (1.0 - poly * exp(-a * a));
 }
 
+fn segment_distance(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 {
+    let along = b - a;
+    let t = clamp(dot(p - a, along) / max(dot(along, along), 0.0001), 0.0, 1.0);
+    return length(p - a - along * t);
+}
+
 fn premultiply(color: vec4<f32>) -> vec4<f32> {
     return vec4<f32>(color.rgb * color.a, color.a);
 }
@@ -98,8 +106,24 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     // Explicit level sampling has no uniform control flow requirement.
     let coverage = textureSampleLevel(mask_atlas, atlas_sampler, in.uv, 0.0).r;
     let texel = textureSampleLevel(color_atlas, atlas_sampler, in.uv, 0.0);
+    // Premultiplied, and sampled at the level the instance picked.
+    let image = textureSampleLevel(image_texture, image_sampler, in.uv, in.params.z);
     let kind = in.params.x;
 
+    if (kind > 4.5) {
+        // An image, with the box's rounded corners. Past its edges, nothing.
+        let half_size = in.shape.zw * 0.5;
+        let edge = rounded_box_distance(p - (in.shape.xy + half_size), half_size, in.radii);
+        return image * clamp(0.5 - edge, 0.0, 1.0);
+    }
+
+    if (kind > 3.5) {
+        // Stroke: the nearer of two capsules, so the joint is not blended twice.
+        let first = segment_distance(p, in.shape.xy, in.shape.zw);
+        let second = segment_distance(p, in.shape.zw, in.radii.xy);
+        let alpha = clamp(0.5 - (min(first, second) - in.params.y * 0.5), 0.0, 1.0);
+        return premultiply(in.color) * alpha;
+    }
     if (kind > 2.5) {
         // Color glyph: drawn as is.
         return premultiply(texel);

@@ -33,8 +33,8 @@ use vitral_text::{Selection, TextSystem};
 use vitral_theme::SystemPreferences;
 use vitral_view::{
     Code, ElementId, Key, KeyEvent, Keymap, ManualClock, MemoryClipboard, Modifiers, MouseButton,
-    NamedKey, Platform, ScrollDelta, Shortcut, ShortcutKey, TextInfo, ThemeChoice, TreeOptions,
-    View, ViewError, ViewTree,
+    NamedKey, Platform, Role, ScrollDelta, SemanticAction, SemanticNode, SemanticTree, Shortcut,
+    ShortcutKey, TextInfo, ThemeChoice, TreeOptions, View, ViewError, ViewTree,
 };
 
 /// The font used to measure text in tests: Inter 4.1 Regular, under the SIL Open Font License
@@ -178,6 +178,24 @@ impl TestHarness {
     pub fn move_pointer(&mut self, point: Point) {
         self.layout();
         self.tree().pointer_moved(point);
+    }
+
+    /// Presses `button` at `point` and keeps it held.
+    pub fn pointer_down(&mut self, point: Point, button: MouseButton) {
+        self.layout();
+        let tree = self.tree();
+        tree.pointer_moved(point);
+        tree.pointer_pressed(point, button);
+        self.layout();
+    }
+
+    /// Releases `button` at `point`.
+    pub fn pointer_up(&mut self, point: Point, button: MouseButton) {
+        self.layout();
+        let tree = self.tree();
+        tree.pointer_moved(point);
+        tree.pointer_released(point, button);
+        self.layout();
     }
 
     /// Presses and releases the left button at `point`.
@@ -334,11 +352,111 @@ impl TestHarness {
             .expect("an editable text element has focus")
     }
 
+    // ---- accessibility --------------------------------------------------------------------------
+
+    /// What assistive technologies see.
+    pub fn semantics(&mut self) -> SemanticTree {
+        self.layout();
+        self.tree().semantics()
+    }
+
+    /// Every element with `role`, in order.
+    pub fn all_by_role(&mut self, role: Role) -> Vec<SemanticNode> {
+        let mut nodes = self.semantics().nodes;
+        nodes.retain(|node| node.role == role);
+        nodes
+    }
+
+    /// The first element with `role` and `name`.
+    pub fn find_role(&mut self, role: Role, name: &str) -> Option<SemanticNode> {
+        self.all_by_role(role)
+            .into_iter()
+            .find(|node| node.name == name)
+    }
+
+    /// Like [`TestHarness::find_role`].
+    ///
+    /// # Panics
+    /// If there is no such element; the message lists the names with that role.
+    pub fn get_by_role(&mut self, role: Role, name: &str) -> SemanticNode {
+        match self.find_role(role, name) {
+            Some(node) => node,
+            None => {
+                let names: Vec<String> = self
+                    .all_by_role(role)
+                    .into_iter()
+                    .map(|node| node.name)
+                    .collect();
+                panic!("no {role:?} is named {name:?}; names with that role: {names:?}");
+            }
+        }
+    }
+
+    /// Clicks the center of the element with `role` and `name`, as a mouse would.
+    pub fn click_role(&mut self, role: Role, name: &str) {
+        let node = self.get_by_role(role, name);
+        self.click(center(node.bounds));
+    }
+
+    /// Moves keyboard focus to the element with `role` and `name`.
+    ///
+    /// # Panics
+    /// If it cannot take focus.
+    pub fn focus_role(&mut self, role: Role, name: &str) {
+        let node = self.get_by_role(role, name);
+        assert!(
+            self.perform(node.id, SemanticAction::Focus),
+            "the {role:?} named {name:?} cannot take focus"
+        );
+    }
+
+    /// Does what an assistive technology asks of an element.
+    pub fn perform(&mut self, id: ElementId, action: SemanticAction) -> bool {
+        self.layout();
+        let handled = self.tree().perform_semantic_action(id, &action);
+        self.layout();
+        handled
+    }
+
+    /// Checks that everything a user can act on, and every image, has a name for screen
+    /// readers.
+    ///
+    /// # Panics
+    /// Listing the elements without one.
+    pub fn assert_accessible(&mut self) {
+        let unnamed: Vec<String> = self
+            .semantics()
+            .nodes
+            .into_iter()
+            .filter(|node| {
+                let needs_name = node.role.is_interactive()
+                    || matches!(node.role, Role::Image | Role::ProgressIndicator)
+                    || node.clickable;
+                needs_name && node.name.trim().is_empty()
+            })
+            .map(|node| format!("{:?} at {:?}", node.role, node.bounds))
+            .collect();
+        assert!(unnamed.is_empty(), "elements without a name: {unnamed:#?}");
+    }
+
     // ---- surroundings ---------------------------------------------------------------------------
 
     /// The clipboard the interface copies to and pastes from.
     pub fn clipboard(&self) -> &MemoryClipboard {
         &self.clipboard
+    }
+
+    /// Puts `text` on the clipboard, as if the user copied it elsewhere.
+    pub fn clipboard_write(&self, text: &str) {
+        vitral_view::Clipboard::write_text(&self.clipboard, text)
+            .expect("the memory clipboard always works");
+    }
+
+    /// The text on the clipboard.
+    pub fn clipboard_text(&self) -> String {
+        vitral_view::Clipboard::read_text(&self.clipboard)
+            .expect("the memory clipboard always works")
+            .unwrap_or_default()
     }
 
     /// Changes the system preferences, as if the user changed them in the system settings.

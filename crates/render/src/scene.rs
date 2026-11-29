@@ -1,6 +1,6 @@
 //! The list of things to draw.
 
-use vitral_core::{Border, Color, Corners, Point, Rect, Shadow};
+use vitral_core::{Bitmap, Border, Color, Corners, Point, Rect, Shadow};
 use vitral_text::TextLayout;
 
 /// How a box is filled and outlined.
@@ -21,6 +21,21 @@ pub enum Primitive {
         rect: Rect,
         corners: Corners,
         shadow: Shadow,
+    },
+    /// A line through three points, with round ends and joint, such as a check mark or an
+    /// arrow head. A straight line repeats a point.
+    Stroke {
+        points: [Point; 3],
+        width: f32,
+        color: Color,
+    },
+    /// Part of an image stretched over `rect`, with rounded corners. `source` is the part
+    /// shown, in fractions of the image: all of it is `0, 0, 1, 1`.
+    Image {
+        rect: Rect,
+        corners: Corners,
+        bitmap: Bitmap,
+        source: Rect,
     },
     /// Shaped text with its top-left corner at `origin`.
     Text {
@@ -89,6 +104,30 @@ impl Scene {
                 rect,
                 corners,
                 shadow,
+            });
+        }
+    }
+
+    /// Adds the part `source` of an image, in fractions of it, stretched over `rect`.
+    /// Empty areas are skipped.
+    pub fn draw_image(&mut self, rect: Rect, corners: Corners, bitmap: Bitmap, source: Rect) {
+        if !rect.size.is_empty() && !source.size.is_empty() {
+            self.push(Primitive::Image {
+                rect,
+                corners,
+                bitmap,
+                source,
+            });
+        }
+    }
+
+    /// Adds a line through three points. Invisible ones are skipped.
+    pub fn draw_stroke(&mut self, points: [Point; 3], width: f32, color: Color) {
+        if width > 0.0 && color.a > 0.0 {
+            self.push(Primitive::Stroke {
+                points,
+                width,
+                color,
             });
         }
     }

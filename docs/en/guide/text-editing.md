@@ -1,6 +1,6 @@
 # Text Editing
 
-`text_edit` is editable text bound to a signal. It provides the behavior of a text field; frames, placeholders and labels come from the application or from the components of a later stage.
+`text_edit` is editable text bound to a signal. It provides the behavior of a text field; frames and labels come from the application or from the [text and number fields](components.md).
 
 ```rust
 let name = signal(String::new());
@@ -15,6 +15,10 @@ Typing changes the signal, and setting the signal replaces the text (moving the 
 
 - `.multiline()` accepts line breaks: Enter inserts one and long lines wrap. Without it, Enter calls `.on_submit`, and line breaks in pasted text become spaces.
 - `.read_only(prop)` lets the text be selected and copied but not changed.
+- `.placeholder(text)` shows a hint while empty; it is never the value.
+- `.max_length(n)` limits what the user can enter, counted in characters as seen (graphemes), and `.input_filter(f)` changes what is typed or pasted before it is inserted. Neither limits what the application sets.
+- `.password(prop)` shows dots, does not let the text be copied or cut, treats it as one word and asks the system to treat it as a password.
+- `.on_change(f)` runs after each change the user makes, once the signal holds the new text.
 - Text style methods (`font_size`, `family`, `weight`, `color`, `text_style`) apply to the edited text.
 
 ## What it handles

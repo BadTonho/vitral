@@ -6,10 +6,15 @@
 //! [`Element::on_action`](crate::Element::on_action). An action travels from the focused
 //! element up to the root, and the first element with a handler for its type runs it.
 //!
-//! Vitral's own behaviors are actions too ([`EditAction`], [`ScrollAction`] and
-//! [`FocusAction`]), bound by [`Keymap::platform_defaults`], so applications can rebind them.
+//! Vitral's own behaviors are actions too ([`EditAction`], [`ControlAction`],
+//! [`ScrollAction`] and [`FocusAction`]), bound by [`Keymap::platform_defaults`], so
+//! applications can rebind them. A key bound to several of them tries editing first, then
+//! the focused component, then scrolling.
 
-use crate::shortcut::{IntoShortcut, ParseShortcutError, Platform, Shortcut};
+use crate::{
+    control::ControlAction,
+    shortcut::{IntoShortcut, ParseShortcutError, Platform, Shortcut},
+};
 use std::{any::Any, rc::Rc};
 
 /// A caret movement in editable text.
@@ -197,6 +202,7 @@ impl Keymap {
             }
         };
         use CaretMove as M;
+        use ControlAction as C;
         use EditAction as E;
         use ScrollAction as S;
 
@@ -204,30 +210,44 @@ impl Keymap {
         add("Shift+Tab", |s| KeyBinding::new(s, FocusAction::Previous));
 
         add("Left", |s| {
-            KeyBinding::new(s, E::Move(M::Left)).or(S::LineLeft)
+            KeyBinding::new(s, E::Move(M::Left))
+                .or(C::Left)
+                .or(S::LineLeft)
         });
         add("Right", |s| {
-            KeyBinding::new(s, E::Move(M::Right)).or(S::LineRight)
+            KeyBinding::new(s, E::Move(M::Right))
+                .or(C::Right)
+                .or(S::LineRight)
         });
-        add("Up", |s| KeyBinding::new(s, E::Move(M::Up)).or(S::LineUp));
+        add("Up", |s| {
+            KeyBinding::new(s, E::Move(M::Up)).or(C::Up).or(S::LineUp)
+        });
         add("Down", |s| {
-            KeyBinding::new(s, E::Move(M::Down)).or(S::LineDown)
+            KeyBinding::new(s, E::Move(M::Down))
+                .or(C::Down)
+                .or(S::LineDown)
         });
+        add("Alt+Down", |s| KeyBinding::new(s, C::Open));
+        add("Escape", |s| KeyBinding::new(s, C::Cancel));
         add("Shift+Left", |s| KeyBinding::new(s, E::Select(M::Left)));
         add("Shift+Right", |s| KeyBinding::new(s, E::Select(M::Right)));
         add("Shift+Up", |s| KeyBinding::new(s, E::Select(M::Up)));
         add("Shift+Down", |s| KeyBinding::new(s, E::Select(M::Down)));
         add("PageUp", |s| {
-            KeyBinding::new(s, E::Move(M::PageUp)).or(S::PageUp)
+            KeyBinding::new(s, E::Move(M::PageUp))
+                .or(C::PageUp)
+                .or(S::PageUp)
         });
         add("PageDown", |s| {
-            KeyBinding::new(s, E::Move(M::PageDown)).or(S::PageDown)
+            KeyBinding::new(s, E::Move(M::PageDown))
+                .or(C::PageDown)
+                .or(S::PageDown)
         });
         add("Shift+PageUp", |s| KeyBinding::new(s, E::Select(M::PageUp)));
         add("Shift+PageDown", |s| {
             KeyBinding::new(s, E::Select(M::PageDown))
         });
-        add("Space", |s| KeyBinding::new(s, S::PageDown));
+        add("Space", |s| KeyBinding::new(s, C::Press).or(S::PageDown));
         add("Shift+Space", |s| KeyBinding::new(s, S::PageUp));
 
         add("Backspace", |s| {
@@ -239,7 +259,7 @@ impl Keymap {
         add("Delete", |s| {
             KeyBinding::new(s, E::Delete(DeleteTarget::Forward))
         });
-        add("Enter", |s| KeyBinding::new(s, E::Enter));
+        add("Enter", |s| KeyBinding::new(s, E::Enter).or(C::Confirm));
         add("Shift+Enter", |s| KeyBinding::new(s, E::LineBreak));
         add("Mod+A", |s| KeyBinding::new(s, E::SelectAll));
         add("Mod+Z", |s| KeyBinding::new(s, E::Undo));
@@ -280,8 +300,8 @@ impl Keymap {
                 KeyBinding::new(s, E::Select(M::DocumentEnd))
             });
             // On macOS, Home and End scroll without moving the caret.
-            add("Home", |s| KeyBinding::new(s, S::Start));
-            add("End", |s| KeyBinding::new(s, S::End));
+            add("Home", |s| KeyBinding::new(s, C::Home).or(S::Start));
+            add("End", |s| KeyBinding::new(s, C::End).or(S::End));
             add("Shift+Home", |s| {
                 KeyBinding::new(s, E::Select(M::DocumentStart))
             });
@@ -310,10 +330,14 @@ impl Keymap {
                 KeyBinding::new(s, E::Select(M::WordRight))
             });
             add("Home", |s| {
-                KeyBinding::new(s, E::Move(M::LineStart)).or(S::Start)
+                KeyBinding::new(s, E::Move(M::LineStart))
+                    .or(C::Home)
+                    .or(S::Start)
             });
             add("End", |s| {
-                KeyBinding::new(s, E::Move(M::LineEnd)).or(S::End)
+                KeyBinding::new(s, E::Move(M::LineEnd))
+                    .or(C::End)
+                    .or(S::End)
             });
             add("Shift+Home", |s| {
                 KeyBinding::new(s, E::Select(M::LineStart))

@@ -3,10 +3,11 @@
 use super::{EditorSpec, Element, Kind};
 use crate::{
     event::CursorIcon,
-    prop::IntoText,
+    prop::{IntoProp, IntoText, Prop},
     tree::{ChildSlot, ChildrenBuilder},
 };
 use std::{collections::HashMap, hash::Hash};
+use vitral_core::{Bitmap, Point};
 use vitral_layout::{Direction, LayoutStyle};
 use vitral_reactive::Signal;
 
@@ -127,6 +128,32 @@ pub fn text(content: impl IntoText) -> Element {
     )
 }
 
+/// An image, sized by its pixels: change how they map to the screen with
+/// [`Element::pixel_density`], and how the image fills a size of another shape with
+/// [`Element::fit`]. Corners rounded with [`Element::corner_radius`] round the image.
+///
+/// Give it a name with [`Element::accessible_label`], or hide decoration from screen
+/// readers with [`Element::semantics_hidden`].
+pub fn bitmap(source: impl IntoProp<Bitmap>) -> Element {
+    Element::new(
+        Kind::Image(source.into_prop()),
+        LayoutStyle::default(),
+        Vec::new(),
+    )
+}
+
+/// A line through three points, such as a check mark or an arrow head, drawn in the text
+/// color. The points are fractions of the element's size, from its top-left corner; give
+/// the element a size, and change the line's width with [`Element::stroke_width`]. It is
+/// decoration, so assistive technologies do not see it.
+pub fn stroke(points: impl IntoProp<[Point; 3]>) -> Element {
+    Element::new(
+        Kind::Stroke(points.into_prop()),
+        LayoutStyle::default(),
+        Vec::new(),
+    )
+}
+
 /// An element that draws nothing, useful as a spacer with [`Element::grow`] or a fixed size.
 pub fn empty() -> Element {
     container(())
@@ -137,21 +164,27 @@ pub fn empty() -> Element {
 ///
 /// It handles the caret, selection with the mouse and keyboard, the clipboard, undo, and
 /// input methods for languages such as Chinese, Japanese and Korean. It draws only the text,
-/// the caret and the selection, in the theme's colors; frames, placeholders and labels are
-/// up to the application or the components built on it.
+/// the caret, the selection and a [placeholder](Element::placeholder), in the theme's
+/// colors; frames and labels are up to the application or the components built on it, such
+/// as the text fields of `vitral-widgets`.
 pub fn text_edit(value: Signal<String>) -> Element {
     let mut element = Element::new(
         Kind::Editor(EditorSpec {
             value,
             multiline: false,
             read_only: None,
+            password: None,
+            placeholder: None,
+            max_length: None,
+            filter: None,
+            on_change: None,
             on_submit: None,
         }),
         LayoutStyle::default(),
         Vec::new(),
     );
     element.focus.focusable = true;
-    element.cursor = Some(CursorIcon::Text);
+    element.cursor = Some(Prop::Static(CursorIcon::Text));
     element
 }
 

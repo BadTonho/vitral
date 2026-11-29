@@ -35,7 +35,13 @@ container(text("Card"))
     .shadow(move || theme.get().elevation.shadow(2))
 ```
 
-Text without a color uses the theme's text color. A window without a background color uses the theme's surface color. Layout properties and text styles are not reactive; a part that uses the theme's typography can be wrapped in `dynamic` to follow it.
+Text without a color uses the theme's text color. A container's color and text style (`.color`, `.text_style`, `.font_size`, ...) pass to the text inside it that sets none. A window without a background color uses the theme's surface color. Layout and text style properties accept closures too, so spacing and typography follow the theme:
+
+```rust
+column(content)
+    .gap(move || theme.get().spacing.step(3))
+    .text_style(move || theme.get().typography.body.clone())
+```
 
 `use_system_preferences()` gives the system preferences themselves.
 
@@ -43,7 +49,7 @@ Text without a color uses the theme's text color. A window without a background 
 
 | Group | Contents |
 | --- | --- |
-| `colors` | Colors by role: surface, raised surface, text, muted text, accent, accent text, border, focus ring, danger, warning, success, selection and scrollbar. |
+| `colors` | Colors by role: surface, raised surface, text, muted text, accent, accent text, border, control border, focus ring, danger, danger text, warning, success, selection, scrollbar, and disabled text, surface and border. |
 | `shape` | Corner radii (small, medium, large), border widths, focus ring width and offset, scrollbar width. |
 | `spacing` | Eight spacing steps, from tight to loose. |
 | `typography` | A `TextStyle` per text role: display, title, heading, body, label, caption and code. |
@@ -59,9 +65,13 @@ Text without a color uses the theme's text color. A window without a background 
 
 - **Variants:** `Neutral` (opaque everywhere), `Balanced` (translucent only on floating layers and overlays) and `Glass` (translucent layers throughout). Translucency is drawn from stage 4; until then materials fall back to opaque colors.
 - **Modes:** `Light`, `Dark`, `HighContrastLight` and `HighContrastDark`. High contrast is always opaque and keeps its own accent.
-- Text colors reach a contrast ratio of at least 4.5:1 on every surface (7:1 in high contrast), and the focus ring at least 3:1. A system accent color is adjusted when needed to keep these ratios, and the text on it is black or white, whichever reads better. Selection highlights are kept light enough for the text over them.
+- Text colors reach a contrast ratio of at least 4.5:1 on every surface (7:1 in high contrast); the focus ring, the accent and the outlines of controls (`control_border`) at least 3:1. Disabled text, which WCAG exempts, keeps at least 2:1. A system accent color is adjusted when needed to keep these ratios, and the text on it is black or white, whichever reads better. Selection highlights are kept light enough for the text over them.
 
 `contrast_ratio`, `with_contrast`, `readable_on` and `contrast_problems` let applications check their own palettes the same way.
+
+## Components
+
+Vitral's components follow the theme through their style values, such as `ButtonStyle::from_theme`; see [custom looks](custom-looks.md). Floating layers, such as a select's list, use the opaque fallback of the theme's floating material.
 
 ## System preferences
 

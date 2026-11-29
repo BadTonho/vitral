@@ -35,9 +35,12 @@
 
 pub mod action;
 mod builder;
+mod control;
 mod event;
 mod handles;
+mod overlay;
 mod prop;
+mod semantics;
 mod services;
 mod shortcut;
 mod theming;
@@ -48,15 +51,23 @@ pub use action::{
     CaretMove, DeleteTarget, EditAction, FocusAction, KeyBinding, Keymap, ScrollAction,
 };
 pub use builder::{
-    Children, Element, ScrollAxes, View, column, container, dynamic, empty, for_each, row, text,
-    text_edit,
+    Children, Element, Fit, ScrollAxes, View, bitmap, column, container, dynamic, empty, for_each,
+    row, stroke, text, text_edit,
 };
+pub use control::{Control, ControlAction, ControlCx, ControlEvent, ElementRef, GroupStep};
 pub use event::{
     Code, CursorIcon, Key, KeyEvent, LINE_SCROLL, Modifiers, MouseButton, NamedKey, PointerEvent,
     Propagation, ScrollDelta,
 };
 pub use handles::{FocusHandle, Interaction, ScrollHandle, ScrollMetrics};
-pub use prop::{IntoProp, IntoText};
+pub use overlay::{
+    DismissReason, OutsidePress, Overlay, OverlayAlign, OverlayTab, Placement, Side,
+};
+pub use prop::{IntoProp, IntoText, Prop};
+pub use semantics::{
+    NumericValue, Orientation, Role, SemanticAction, SemanticData, SemanticNode, SemanticTree,
+    Semantics, TextCharacter, TextContent, TextLine, Toggled,
+};
 pub use services::{
     Clipboard, ClipboardError, ClipboardHandle, Clock, ManualClock, MemoryClipboard, SystemClock,
     use_clipboard,

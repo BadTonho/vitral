@@ -50,6 +50,16 @@ fn counter() -> impl View {
 - `.on_click` runs when the button is pressed and released over it.
 - `.grow(1.0).center()` makes the column fill the window and centers its content.
 
+## Use components
+
+[The basic components](components.md) come with Vitral's look and full keyboard and screen reader support:
+
+```rust
+button("Add")
+    .emphasis(Emphasis::Primary)
+    .on_click(move || count.update(|count| *count += 1))
+```
+
 ## Make it react to the pointer
 
 Properties given as closures follow signals, so hover effects need no special support:
@@ -83,6 +93,11 @@ cargo run -p vitral --example form
 cargo run -p vitral --example notes
 cargo run -p vitral --example log_viewer
 cargo run -p vitral --example themes
+cargo run -p vitral --example gallery
+cargo run -p vitral --example preferences
+cargo run -p vitral --example order_form
+cargo run -p vitral --example dashboard
+cargo run -p vitral --example custom_look
 ```
 
 - `hello` and `counter`: the basics above, in the theme's colors.
@@ -90,6 +105,11 @@ cargo run -p vitral --example themes
 - `notes`: a list of notes and a multiline editor, with undo, the clipboard and shortcuts.
 - `log_viewer`: 100,000 lines in a virtual list with a filter.
 - `themes`: the theme's variants and modes, switched at run time.
+- `gallery`: every component and state, switching style and mode.
+- `preferences`: a media player's settings.
+- `order_form`: a business form with validation and a total.
+- `dashboard`: progress bars and charts drawn into images.
+- `custom_look`: a game menu with its own look on the unstyled components.
 
 ## Next
 
@@ -97,4 +117,4 @@ cargo run -p vitral --example themes
 - [Reactivity](../architecture/reactivity.md): signals, effects, memos and scopes in detail.
 - [Rendering](../architecture/rendering.md): how boxes, shadows and text are drawn.
 - [Focus, keyboard and shortcuts](focus-and-keyboard.md), [text editing](text-editing.md), [scrolling and lists](scrolling-and-lists.md) and [theming](theming.md).
-- [Roadmap](../roadmap/roadmap.md): what comes next, such as ready-made components.
+- [Roadmap](../roadmap/roadmap.md): what comes next, such as animations, menus and dialogs.

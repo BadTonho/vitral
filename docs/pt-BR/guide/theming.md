@@ -35,7 +35,13 @@ container(text("Cartão"))
     .shadow(move || theme.get().elevation.shadow(2))
 ```
 
-Texto sem cor usa a cor de texto do tema. Uma janela sem cor de fundo usa a cor de superfície do tema. Propriedades de layout e estilos de texto não são reativos; uma parte que usa a tipografia do tema pode ser envolvida em `dynamic` para acompanhá-la.
+Texto sem cor usa a cor de texto do tema. A cor e o estilo de texto de um contêiner (`.color`, `.text_style`, `.font_size`, ...) passam para o texto dentro dele que não define o próprio. Uma janela sem cor de fundo usa a cor de superfície do tema. Propriedades de layout e de estilo de texto também aceitam closures, então espaçamento e tipografia acompanham o tema:
+
+```rust
+column(content)
+    .gap(move || theme.get().spacing.step(3))
+    .text_style(move || theme.get().typography.body.clone())
+```
 
 `use_system_preferences()` dá as próprias preferências do sistema.
 
@@ -43,7 +49,7 @@ Texto sem cor usa a cor de texto do tema. Uma janela sem cor de fundo usa a cor 
 
 | Grupo | Conteúdo |
 | --- | --- |
-| `colors` | Cores por função: superfície, superfície elevada, texto, texto secundário, destaque, texto sobre destaque, borda, anel de foco, perigo, aviso, sucesso, seleção e barra de rolagem. |
+| `colors` | Cores por função: superfície, superfície elevada, texto, texto secundário, destaque, texto sobre destaque, borda, borda de controle, anel de foco, perigo, texto sobre perigo, aviso, sucesso, seleção, barra de rolagem, e texto, superfície e borda desabilitados. |
 | `shape` | Raios dos cantos (pequeno, médio, grande), larguras de borda, largura e distância do anel de foco, largura da barra de rolagem. |
 | `spacing` | Oito passos de espaçamento, do mais justo ao mais folgado. |
 | `typography` | Um `TextStyle` por função de texto: destaque, título, cabeçalho, corpo, rótulo, legenda e código. |
@@ -59,9 +65,13 @@ Texto sem cor usa a cor de texto do tema. Uma janela sem cor de fundo usa a cor 
 
 - **Variantes:** `Neutral` (opaco em tudo), `Balanced` (translúcido só nas camadas flutuantes e sobreposições) e `Glass` (camadas translúcidas em toda parte). A translucidez é desenhada a partir do estágio 4; até lá, os materiais usam cores opacas.
 - **Modos:** `Light`, `Dark`, `HighContrastLight` e `HighContrastDark`. O alto contraste é sempre opaco e mantém o seu próprio destaque.
-- As cores de texto atingem um contraste de pelo menos 4,5:1 em todas as superfícies (7:1 no alto contraste), e o anel de foco pelo menos 3:1. Uma cor de destaque do sistema é ajustada quando preciso para manter esses contrastes, e o texto sobre ela é preto ou branco, o que for mais legível. As seleções ficam claras o bastante para o texto sobre elas.
+- As cores de texto atingem um contraste de pelo menos 4,5:1 em todas as superfícies (7:1 no alto contraste); o anel de foco, o destaque e o contorno dos controles (`control_border`), pelo menos 3:1. O texto desabilitado, que a WCAG dispensa, mantém pelo menos 2:1. Uma cor de destaque do sistema é ajustada quando preciso para manter esses contrastes, e o texto sobre ela é preto ou branco, o que for mais legível. As seleções ficam claras o bastante para o texto sobre elas.
 
 `contrast_ratio`, `with_contrast`, `readable_on` e `contrast_problems` permitem que as aplicações verifiquem as suas próprias paletas da mesma forma.
+
+## Componentes
+
+Os componentes do Vitral seguem o tema pelas structs de estilo, como `ButtonStyle::from_theme`; veja [visuais próprios](custom-looks.md). Camadas flutuantes, como a lista de um select, usam a cor opaca de reserva do material flutuante do tema.
 
 ## Preferências do sistema
 

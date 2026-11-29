@@ -30,7 +30,10 @@
 //!
 //! The crates behind this one are also available as modules, for less common needs.
 
-pub use vitral_core::{Border, Color, Corners, Edges, ParseColorError, Point, Rect, Shadow, Size};
+pub use vitral_core::{
+    Bitmap, BitmapError, Border, Color, Corners, Edges, Outline, ParseColorError, Point, Rect,
+    Shadow, Size,
+};
 pub use vitral_platform::{App, Error, PreferencesError, WindowOptions};
 
 /// Geometry, colors and paint types.
@@ -49,22 +52,30 @@ pub use vitral_text as text_system;
 pub use vitral_theme as theme;
 /// Elements, builders, input, focus, shortcuts and actions.
 pub use vitral_view as view;
+/// The basic components, their looks and Vitral's own look.
+pub use vitral_widgets as widgets;
 
 /// The result of running an application.
 pub type Result<T = (), E = Error> = std::result::Result<T, E>;
 
 /// What most applications need: `use vitral::prelude::*;`.
 pub mod prelude {
-    pub use vitral_core::{Border, Color, Corners, Edges, Point, Rect, Shadow, Size};
+    pub use vitral_core::{
+        Bitmap, Border, Color, Corners, Edges, Outline, Point, Rect, Shadow, Size,
+    };
     pub use vitral_layout::{Align, Inset, Justify, Length, Track};
     pub use vitral_platform::{App, WindowOptions};
     pub use vitral_reactive::{Memo, Signal, batch, effect, memo, signal};
     pub use vitral_text::FontFamily;
     pub use vitral_theme::{Mode, StateStyle, TextRole, Theme, Variant};
     pub use vitral_view::{
-        CursorIcon, EditAction, Element, FocusHandle, Interaction, ItemHeight, KeyEvent, Keymap,
-        MouseButton, PointerEvent, Propagation, ScrollAxes, ScrollHandle, ThemeChoice, View,
-        column, container, dynamic, empty, for_each, row, text, text_edit, use_clipboard,
-        use_theme, use_theme_choice, virtual_list,
+        CursorIcon, EditAction, Element, Fit, FocusHandle, Interaction, ItemHeight, KeyEvent,
+        Keymap, MouseButton, Orientation, PointerEvent, Propagation, ScrollAxes, ScrollHandle,
+        ThemeChoice, View, column, container, dynamic, empty, for_each, row, text, text_edit,
+        use_clipboard, use_theme, use_theme_choice, virtual_list,
+    };
+    pub use vitral_widgets::{
+        Binding, Emphasis, Look, NumberFormat, SelectOption, button, checkbox, image, number_field,
+        progress_bar, provide_look, radio, radio_group, select, slider, switch, text_field,
     };
 }

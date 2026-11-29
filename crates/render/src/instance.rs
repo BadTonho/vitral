@@ -4,7 +4,7 @@ use crate::{
     atlas::{ATLAS_SIZE, AtlasKind, GlyphAtlas, Lookup},
     scene::{Primitive, Scene},
 };
-use vitral_core::{Color, Corners, Rect};
+use vitral_core::{Bitmap, Color, Corners, Point, Rect};
 use vitral_text::TextSystem;
 
 /// What the shader draws for an instance.
@@ -15,6 +15,19 @@ pub(crate) enum Kind {
     Shadow = 1,
     MaskGlyph = 2,
     ColorGlyph = 3,
+    /// A line through three points: `shape` holds the first two, `radii` starts with the
+    /// third.
+    Stroke = 4,
+    /// Part of an image: `uv` covers the drawn area, and the shadow sigma holds the mip
+    /// level.
+    Image = 5,
+}
+
+/// A run of instances drawn together: those that sample the same image, or none.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Batch {
+    pub image: Option<Bitmap>,
+    pub instances: std::ops::Range<u32>,
 }
 
 /// One drawn rectangle. Every field is four floats, in physical pixels.
@@ -34,7 +47,7 @@ pub(crate) struct Instance {
     pub uv: [f32; 4],
     /// Clip rectangle: left, top, right, bottom.
     pub clip: [f32; 4],
-    /// Kind, border width, shadow sigma, unused.
+    /// Kind, border or stroke width, shadow sigma or image mip level, unused.
     pub params: [f32; 4],
 }
 
@@ -80,6 +93,8 @@ fn rgba(color: Color) -> [f32; 4] {
 pub(crate) struct Built {
     /// Glyphs left out because the atlas ran out of room.
     pub missing_glyphs: usize,
+    /// The instances in painting order, split where the image they sample changes.
+    pub batches: Vec<Batch>,
 }
 
 /// Appends the instances for `scene` drawn at `scale` to `out`, placing glyphs in `atlas`.
@@ -101,7 +116,48 @@ pub(crate) fn build(
                 clip.origin.y + clip.size.height,
             ]
         });
+        let first = out.len() as u32;
+        let mut image = None;
         match &item.primitive {
+            Primitive::Image {
+                rect,
+                corners,
+                bitmap,
+                source,
+            } => {
+                let shape = scaled(*rect, scale);
+                if shape.size.is_empty() {
+                    continue;
+                }
+                let area = shape.expanded(EDGE_MARGIN);
+                // The same mapping over the larger area, so the edges stay in place.
+                let per_x = source.size.width / shape.size.width;
+                let per_y = source.size.height / shape.size.height;
+                let uv = [
+                    source.origin.x - EDGE_MARGIN * per_x,
+                    source.origin.y - EDGE_MARGIN * per_y,
+                    source.right() + EDGE_MARGIN * per_x,
+                    source.bottom() + EDGE_MARGIN * per_y,
+                ];
+                // How many image pixels fall on each screen pixel picks the smaller copy.
+                let texels = (per_x * bitmap.width() as f32).max(per_y * bitmap.height() as f32);
+                let level = texels.max(1.0).log2();
+                image = Some(bitmap.clone());
+                out.push(Instance {
+                    area: xywh(area),
+                    shape: xywh(shape),
+                    radii: radii(
+                        corners
+                            .scaled(scale)
+                            .clamped(shape.size.width, shape.size.height),
+                    ),
+                    color: [0.0; 4],
+                    border_color: [0.0; 4],
+                    uv,
+                    clip,
+                    params: [Kind::Image as u32 as f32, 0.0, level, 0.0],
+                });
+            }
             Primitive::Box { rect, paint } => {
                 let shape = scaled(*rect, scale);
                 let corners = paint
@@ -151,6 +207,29 @@ pub(crate) fn build(
                     params: [Kind::Shadow as u32 as f32, 0.0, blur / 2.0, 0.0],
                 });
             }
+            Primitive::Stroke {
+                points,
+                width,
+                color,
+            } => {
+                let width = width * scale;
+                let [a, b, c] = points.map(|point| Point::new(point.x * scale, point.y * scale));
+                let reach = width / 2.0 + EDGE_MARGIN;
+                let left = a.x.min(b.x).min(c.x) - reach;
+                let top = a.y.min(b.y).min(c.y) - reach;
+                let right = a.x.max(b.x).max(c.x) + reach;
+                let bottom = a.y.max(b.y).max(c.y) + reach;
+                out.push(Instance {
+                    area: [left, top, right - left, bottom - top],
+                    shape: [a.x, a.y, b.x, b.y],
+                    radii: [c.x, c.y, 0.0, 0.0],
+                    color: rgba(*color),
+                    border_color: [0.0; 4],
+                    uv: [0.0; 4],
+                    clip,
+                    params: [Kind::Stroke as u32 as f32, width, 0.0, 0.0],
+                });
+            }
             Primitive::Text {
                 layout,
                 origin,
@@ -191,15 +270,31 @@ pub(crate) fn build(
                 }
             }
         }
+        add_to_batches(&mut built.batches, image, first..out.len() as u32);
     }
     built
+}
+
+/// Extends the last batch when it can take the instances, keeping the painting order.
+fn add_to_batches(batches: &mut Vec<Batch>, image: Option<Bitmap>, new: std::ops::Range<u32>) {
+    if new.is_empty() {
+        return;
+    }
+    match batches.last_mut() {
+        // Glyphs and shapes sample no image, so they join whatever batch comes before.
+        Some(last) if image.is_none() || last.image == image => last.instances.end = new.end,
+        _ => batches.push(Batch {
+            image,
+            instances: new,
+        }),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::scene::BoxPaint;
-    use vitral_core::{Border, Point, Shadow};
+    use vitral_core::{Border, Shadow};
     use vitral_text::TextStyle;
 
     fn text_system() -> TextSystem {
@@ -269,7 +364,7 @@ mod tests {
         let built = build(&scene, 1.0, &mut text, &mut atlas, &mut out);
         // The space draws nothing.
         assert_eq!(out.len(), 2);
-        assert_eq!(built, Built::default());
+        assert_eq!(built.missing_glyphs, 0);
         for instance in &out {
             assert_eq!(instance.params[0], Kind::MaskGlyph as u32 as f32);
             assert!(instance.area[2] > 0.0 && instance.area[3] > 0.0);
@@ -277,6 +372,71 @@ mod tests {
             assert!(instance.area[0] >= 5.0);
         }
         assert_eq!(atlas.take_uploads().len(), 2);
+    }
+
+    #[test]
+    fn strokes_cover_their_points_and_width() {
+        let mut scene = Scene::new();
+        scene.draw_stroke(
+            [
+                Point::new(2.0, 8.0),
+                Point::new(6.0, 12.0),
+                Point::new(14.0, 4.0),
+            ],
+            2.0,
+            Color::BLACK,
+        );
+        let (instances, _) = build_scene(&scene, 2.0);
+        let instance = instances[0];
+        assert_eq!(instance.shape, [4.0, 16.0, 12.0, 24.0]);
+        assert_eq!(instance.radii, [28.0, 8.0, 0.0, 0.0]);
+        // Half the width of 4 physical pixels, plus the margin.
+        assert_eq!(instance.area, [1.0, 5.0, 30.0, 22.0]);
+        assert_eq!(instance.params, [4.0, 4.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn batches_follow_the_painting_order_and_the_images() {
+        let first = Bitmap::from_rgba8(4, 4, vec![255; 64]).expect("valid");
+        let second = Bitmap::from_rgba8(4, 4, vec![255; 64]).expect("valid");
+        let all = Rect::new(0.0, 0.0, 1.0, 1.0);
+        let area = Rect::new(0.0, 0.0, 10.0, 10.0);
+        let fill = BoxPaint {
+            background: Color::BLACK,
+            ..BoxPaint::default()
+        };
+        let mut scene = Scene::new();
+        scene.draw_box(area, fill);
+        scene.draw_image(area, Corners::default(), first.clone(), all);
+        scene.draw_box(area, fill);
+        scene.draw_image(area, Corners::default(), first.clone(), all);
+        scene.draw_image(area, Corners::default(), second.clone(), all);
+        let (_, built) = build_scene(&scene, 1.0);
+        let batches: Vec<_> = built
+            .batches
+            .iter()
+            .map(|batch| (batch.image.clone(), batch.instances.clone()))
+            .collect();
+        assert_eq!(
+            batches,
+            [(None, 0..1), (Some(first), 1..4), (Some(second), 4..5)]
+        );
+    }
+
+    #[test]
+    fn images_drawn_small_use_smaller_copies() {
+        let image = Bitmap::from_rgba8(64, 64, vec![255; 64 * 64 * 4]).expect("valid");
+        let mut scene = Scene::new();
+        scene.draw_image(
+            Rect::new(0.0, 0.0, 16.0, 16.0),
+            Corners::default(),
+            image,
+            Rect::new(0.0, 0.0, 1.0, 1.0),
+        );
+        let (instances, _) = build_scene(&scene, 1.0);
+        assert_eq!(instances[0].params[2], 2.0);
+        assert_eq!(instances[0].area, [-1.0, -1.0, 18.0, 18.0]);
+        assert_eq!(instances[0].uv, [-0.0625, -0.0625, 1.0625, 1.0625]);
     }
 
     #[test]

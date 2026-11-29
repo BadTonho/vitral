@@ -12,34 +12,22 @@ fn main() -> vitral::Result {
         .run()
 }
 
-/// A button that sets the theme choice, highlighted while it is the current one.
-fn choice_button(label: &'static str, choice: ThemeChoice) -> Element {
+/// The choices of theme, one of which is the window's.
+fn choices(label: &'static str, options: [(&'static str, ThemeChoice); 3]) -> Element {
     let theme = use_theme();
     let current = use_theme_choice();
-    let chosen = choice.clone();
-    let active = move || current.with(|current| *current == chosen);
-    let background = active.clone();
-    container(text(label).color(move || {
-        let colors = theme.get().colors;
-        if active() {
-            colors.accent_text
-        } else {
-            colors.text
-        }
-    }))
-    .padding(Edges::symmetric(6.0, 12.0))
-    .corner_radius(move || Corners::all(theme.get().shape.radii.medium))
-    .background(move || {
-        let colors = theme.get().colors;
-        if background() {
-            colors.accent
-        } else {
-            colors.raised_surface
-        }
-    })
-    .border(move || Border::new(1.0, theme.get().colors.border))
-    .cursor(CursorIcon::Pointer)
-    .on_click(move |_| current.set(choice.clone()))
+    column((
+        text(label)
+            .font_size(13.0)
+            .color(move || theme.get().colors.muted_text),
+        radio_group(
+            row(options.map(|(name, choice)| radio(current, choice, name)))
+                .gap(16.0)
+                .wrap(),
+        )
+        .accessible_label(label),
+    ))
+    .gap(6.0)
 }
 
 fn swatch(name: &'static str, color: fn(&ColorRoles) -> Color) -> Element {
@@ -60,28 +48,25 @@ pub fn themes() -> impl View {
     let theme = use_theme();
     let fixed = |variant, mode| ThemeChoice::fixed(Theme::vitral(variant, mode));
     column((
-        text("Follow the system")
-            .font_size(13.0)
-            .color(move || theme.get().colors.muted_text),
-        row((
-            choice_button("Neutral", ThemeChoice::FollowSystem(Variant::Neutral)),
-            choice_button("Balanced", ThemeChoice::FollowSystem(Variant::Balanced)),
-            choice_button("Glass", ThemeChoice::FollowSystem(Variant::Glass)),
-        ))
-        .gap(8.0),
-        text("Fixed")
-            .font_size(13.0)
-            .color(move || theme.get().colors.muted_text),
-        row((
-            choice_button("Light", fixed(Variant::Balanced, Mode::Light)),
-            choice_button("Dark", fixed(Variant::Balanced, Mode::Dark)),
-            choice_button(
-                "High contrast",
-                fixed(Variant::Balanced, Mode::HighContrastDark),
-            ),
-        ))
-        .gap(8.0)
-        .wrap(),
+        choices(
+            "Follow the system",
+            [
+                ("Neutral", ThemeChoice::FollowSystem(Variant::Neutral)),
+                ("Balanced", ThemeChoice::FollowSystem(Variant::Balanced)),
+                ("Glass", ThemeChoice::FollowSystem(Variant::Glass)),
+            ],
+        ),
+        choices(
+            "Fixed",
+            [
+                ("Light", fixed(Variant::Balanced, Mode::Light)),
+                ("Dark", fixed(Variant::Balanced, Mode::Dark)),
+                (
+                    "High contrast",
+                    fixed(Variant::Balanced, Mode::HighContrastDark),
+                ),
+            ],
+        ),
         column((
             swatch("Surface", |colors| colors.surface),
             swatch("Raised surface", |colors| colors.raised_surface),

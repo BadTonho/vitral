@@ -5,7 +5,7 @@
 //! needs a [`TextLayout`](crate::TextLayout) and is done by the caller with
 //! [`EditBuffer::select`].
 
-use std::ops::Range;
+use std::{fmt, ops::Range, rc::Rc};
 use unicode_segmentation::UnicodeSegmentation;
 
 /// The selected part of the text, as byte offsets on grapheme boundaries. `anchor` stays where
@@ -96,13 +96,37 @@ struct Snapshot {
     selection: Selection,
 }
 
+/// What typing, pasting and composing may add. [`EditBuffer::set_text`] is not limited:
+/// what the application sets is shown as it is.
+#[derive(Clone, Default)]
+struct Rules {
+    max_length: Option<usize>,
+    filter: Option<Filter>,
+}
+
+type Filter = Rc<dyn Fn(&str) -> String>;
+
+impl fmt::Debug for Rules {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Rules")
+            .field("max_length", &self.max_length)
+            .field("filter", &self.filter.is_some())
+            .finish()
+    }
+}
+
 /// How many steps undo keeps. Older ones are forgotten.
 const UNDO_LIMIT: usize = 1000;
 
 /// An editable text with a selection, undo history and input method composition.
-#[derive(Clone, Debug, Default)]
+///
+/// Its `Debug` output leaves out the text of a masked buffer, such as a password.
+#[derive(Clone, Default)]
 pub struct EditBuffer {
     text: String,
+    rules: Rules,
+    /// Shown in place of every grapheme, for passwords.
+    mask: Option<char>,
     selection: Selection,
     multiline: bool,
     preedit: Option<Preedit>,
@@ -110,6 +134,22 @@ pub struct EditBuffer {
     redo: Vec<Snapshot>,
     /// The last edit and the caret right after it, so the next one can merge with it.
     last: Option<(EditKind, usize)>,
+}
+
+impl fmt::Debug for EditBuffer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut debug = f.debug_struct("EditBuffer");
+        if self.mask.is_some() {
+            debug.field("text", &"<hidden>");
+        } else {
+            debug.field("text", &self.text);
+        }
+        debug
+            .field("selection", &self.selection)
+            .field("multiline", &self.multiline)
+            .field("rules", &self.rules)
+            .finish_non_exhaustive()
+    }
 }
 
 impl EditBuffer {
@@ -133,6 +173,64 @@ impl EditBuffer {
 
     pub fn is_multiline(&self) -> bool {
         self.multiline
+    }
+
+    /// Limits how many graphemes (user-perceived characters) editing can reach. Text past
+    /// the limit is cut off what is typed, pasted or composed.
+    pub fn set_max_length(&mut self, max_length: Option<usize>) {
+        self.rules.max_length = max_length;
+    }
+
+    /// Changes what is typed, pasted or composed before it is inserted, for example keeping
+    /// only digits. It receives the new text alone.
+    pub fn set_filter(&mut self, filter: impl Fn(&str) -> String + 'static) {
+        self.rules.filter = Some(Rc::new(filter));
+    }
+
+    /// Shows `mask` in place of every grapheme, as for a password, or shows the text with
+    /// `None`. While masked, the whole text counts as one word, so selecting by word does
+    /// not reveal where words end.
+    pub fn set_mask(&mut self, mask: Option<char>) {
+        self.mask = mask;
+    }
+
+    pub fn is_masked(&self) -> bool {
+        self.mask.is_some()
+    }
+
+    /// The content as shown: each grapheme replaced by the mask, if there is one.
+    pub fn shown_text(&self) -> String {
+        self.masked(&self.text)
+    }
+
+    /// The offset in [`EditBuffer::shown_text`] of the content offset `offset`.
+    pub fn to_shown(&self, offset: usize) -> usize {
+        match self.mask {
+            None => offset,
+            Some(mask) => {
+                let offset = self.snap(offset);
+                self.text[..offset].graphemes(true).count() * mask.len_utf8()
+            }
+        }
+    }
+
+    /// The content offset of the offset `shown` in [`EditBuffer::shown_text`].
+    pub fn from_shown(&self, shown: usize) -> usize {
+        match self.mask {
+            None => shown,
+            Some(mask) => self
+                .text
+                .grapheme_indices(true)
+                .nth(shown / mask.len_utf8())
+                .map_or(self.text.len(), |(index, _)| index),
+        }
+    }
+
+    fn masked(&self, text: &str) -> String {
+        match self.mask {
+            None => text.to_owned(),
+            Some(mask) => text.graphemes(true).map(|_| mask).collect(),
+        }
     }
 
     pub fn text(&self) -> &str {
@@ -200,6 +298,8 @@ impl EditBuffer {
         match movement {
             Movement::Left => self.previous_grapheme(from),
             Movement::Right => self.next_grapheme(from),
+            Movement::WordLeft if self.mask.is_some() => 0,
+            Movement::WordRight if self.mask.is_some() => self.text.len(),
             Movement::WordLeft => self.previous_word_start(from),
             Movement::WordRight => self.next_word_end(from),
             Movement::ParagraphStart => self.paragraph_range(from).start,
@@ -212,6 +312,9 @@ impl EditBuffer {
     /// The word around `offset`, for selecting it with a double click. Between words, the
     /// run of spaces or the punctuation there.
     pub fn word_at(&self, offset: usize) -> Range<usize> {
+        if self.mask.is_some() {
+            return 0..self.text.len();
+        }
         let offset = self.snap(offset);
         let mut previous: Option<(Range<usize>, bool)> = None;
         for (start, segment) in self.text.split_word_bound_indices() {
@@ -253,26 +356,34 @@ impl EditBuffer {
 
     /// Replaces the selection with `text`, as typing does. Consecutive typing merges into one
     /// undo step until a space follows a word, the caret moves or another kind of edit
-    /// happens.
-    pub fn insert(&mut self, text: &str) {
-        let text = self.accept(text.to_owned());
+    /// happens. Returns false when the filter or the length limit rejected all of it, and
+    /// nothing changed.
+    pub fn insert(&mut self, text: &str) -> bool {
+        let Some(text) = self.admit(text) else {
+            return false;
+        };
         let starts_word_break = text.chars().all(char::is_whitespace)
             && !self.text[..self.selection.range().start].ends_with(char::is_whitespace);
         if text.chars().count() != 1 {
             self.replace(self.selection.range(), &text, EditKind::Other);
-            return;
+            return true;
         }
         // A space after a word starts a new step, which the next word then joins.
         if starts_word_break {
             self.last = None;
         }
         self.replace(self.selection.range(), &text, EditKind::Typing);
+        true
     }
 
-    /// Replaces the selection with `text` as one undo step, as pasting does.
-    pub fn paste(&mut self, text: &str) {
-        let text = self.accept(text.to_owned());
+    /// Replaces the selection with `text` as one undo step, as pasting does. Returns false
+    /// when the filter or the length limit rejected all of it, and nothing changed.
+    pub fn paste(&mut self, text: &str) -> bool {
+        let Some(text) = self.admit(text) else {
+            return false;
+        };
         self.replace(self.selection.range(), &text, EditKind::Other);
+        true
     }
 
     /// Deletes the selection, or from the caret to where `movement` leads when nothing is
@@ -359,13 +470,11 @@ impl EditBuffer {
         });
     }
 
-    /// Ends the composition and inserts the final `text` as one undo step.
-    pub fn commit(&mut self, text: &str) {
+    /// Ends the composition and inserts the final `text` as one undo step. Returns whether
+    /// anything was inserted.
+    pub fn commit(&mut self, text: &str) -> bool {
         self.preedit = None;
-        if !text.is_empty() {
-            let text = self.accept(text.to_owned());
-            self.replace(self.selection.range(), &text, EditKind::Other);
-        }
+        !text.is_empty() && self.paste(text)
     }
 
     pub fn preedit(&self) -> Option<&Preedit> {
@@ -376,12 +485,15 @@ impl EditBuffer {
     pub fn display(&self) -> Display {
         let range = self.selection.range();
         match &self.preedit {
-            None => Display {
-                text: self.text.clone(),
-                caret: self.selection.focus,
-                selection: range,
-                preedit: self.selection.focus..self.selection.focus,
-            },
+            None => {
+                let focus = self.to_shown(self.selection.focus);
+                Display {
+                    text: self.shown_text(),
+                    caret: focus,
+                    selection: self.to_shown(range.start)..self.to_shown(range.end),
+                    preedit: focus..focus,
+                }
+            }
             Some(preedit) => {
                 let mut text = String::with_capacity(self.text.len() + preedit.text.len());
                 text.push_str(&self.text[..range.start]);
@@ -395,11 +507,15 @@ impl EditBuffer {
                     ),
                     None => (preedit_range.end, preedit_range.end..preedit_range.end),
                 };
-                Display {
+                let display = Display {
                     text,
                     caret,
                     selection,
                     preedit: preedit_range,
+                };
+                match self.mask {
+                    None => display,
+                    Some(mask) => mask_display(display, mask),
                 }
             }
         }
@@ -436,6 +552,25 @@ impl EditBuffer {
         let caret = range.start + text.len();
         self.selection = Selection::caret(caret);
         self.last = Some((kind, caret));
+    }
+
+    /// What editing may insert in place of the selection: `text` as the rules leave it, or
+    /// `None` when they leave nothing of something.
+    fn admit(&self, text: &str) -> Option<String> {
+        let mut admitted = self.accept(text.to_owned());
+        if let Some(filter) = &self.rules.filter {
+            admitted = self.accept(filter(&admitted));
+        }
+        if let Some(max_length) = self.rules.max_length {
+            let range = self.selection.range();
+            let kept = self.text[..range.start].graphemes(true).count()
+                + self.text[range.end..].graphemes(true).count();
+            let room = max_length.saturating_sub(kept);
+            if let Some((end, _)) = admitted.grapheme_indices(true).nth(room) {
+                admitted.truncate(end);
+            }
+        }
+        (!admitted.is_empty() || text.is_empty()).then_some(admitted)
     }
 
     /// Text as the buffer stores it: line breaks become spaces on a single line.
@@ -499,6 +634,23 @@ impl EditBuffer {
     }
 }
 
+/// `display` with every grapheme replaced by `mask`, and its offsets moved to match. The
+/// composition is hidden too.
+fn mask_display(display: Display, mask: char) -> Display {
+    let position = |offset: usize| {
+        display.text[..offset.min(display.text.len())]
+            .graphemes(true)
+            .count()
+            * mask.len_utf8()
+    };
+    Display {
+        caret: position(display.caret),
+        selection: position(display.selection.start)..position(display.selection.end),
+        preedit: position(display.preedit.start)..position(display.preedit.end),
+        text: display.text.graphemes(true).map(|_| mask).collect(),
+    }
+}
+
 /// Whether a word-boundary segment is a word rather than spaces or punctuation.
 fn is_word(segment: &str) -> bool {
     segment.chars().any(char::is_alphanumeric)
@@ -507,6 +659,60 @@ fn is_word(segment: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rules_limit_editing_but_not_what_the_application_sets() {
+        let mut buffer = EditBuffer::new("");
+        buffer.set_filter(|text| text.chars().filter(char::is_ascii_digit).collect());
+        buffer.set_max_length(Some(4));
+        assert!(!buffer.insert("a"));
+        assert!(!buffer.can_undo(), "a rejected edit leaves no undo step");
+        assert!(buffer.paste("1a2b3"));
+        assert_eq!(buffer.text(), "123");
+        assert!(buffer.paste("456"));
+        assert_eq!(buffer.text(), "1234");
+        assert!(!buffer.insert("5"));
+        // Replacing a selection makes room.
+        buffer.select(0, 2);
+        assert!(buffer.commit("987"));
+        assert_eq!(buffer.text(), "9834");
+        buffer.set_text("abcdefgh");
+        assert_eq!(buffer.text(), "abcdefgh");
+        // Over the limit already, nothing more fits, but deleting works.
+        assert!(!buffer.insert("1"));
+        assert!(buffer.delete(Movement::Left));
+    }
+
+    #[test]
+    fn the_length_limit_counts_graphemes() {
+        let mut buffer = EditBuffer::new("");
+        buffer.set_max_length(Some(2));
+        assert!(buffer.paste("e\u{301}👨\u{200d}👩\u{200d}👧x"));
+        assert_eq!(buffer.text(), "e\u{301}👨\u{200d}👩\u{200d}👧");
+    }
+
+    #[test]
+    fn masks_hide_the_text_and_keep_offsets_in_step() {
+        let mut buffer = EditBuffer::new("e\u{301} two👍");
+        buffer.set_mask(Some('•'));
+        let bullet = '•'.len_utf8();
+        assert_eq!(buffer.shown_text(), "•".repeat(6));
+        assert_eq!(buffer.to_shown(3), bullet);
+        assert_eq!(buffer.from_shown(bullet), 3);
+        assert_eq!(buffer.from_shown(6 * bullet), buffer.text().len());
+        buffer.select(0, 3);
+        assert_eq!(buffer.display().selection, 0..bullet);
+        // Words are not revealed.
+        assert_eq!(buffer.word_at(5), 0..buffer.text().len());
+        assert_eq!(buffer.target(buffer.text().len(), Movement::WordLeft), 0);
+        buffer.set_preedit("ne", None);
+        let display = buffer.display();
+        assert!(display.text.chars().all(|c| c == '•'), "{}", display.text);
+        assert_eq!(display.preedit, 0..2 * bullet);
+        assert!(!format!("{buffer:?}").contains("two"));
+        buffer.set_mask(None);
+        assert!(format!("{buffer:?}").contains("two"));
+    }
 
     #[test]
     fn movement_follows_graphemes_words_and_paragraphs() {

@@ -4,8 +4,9 @@ use super::{
     editor,
     focus::reveal_rect,
     node::{Inner, NodeKind, Shared, set_later, settle},
+    overlay,
 };
-use crate::handles::ScrollMetrics;
+use crate::{handles::ScrollMetrics, overlay::DismissReason};
 use vitral_core::Size;
 
 impl Inner {
@@ -25,13 +26,19 @@ impl Inner {
         let mut text = text.borrow_mut();
         layout.compute(root, size, |id, input| {
             let width = input.known_width.or(input.max_width);
-            match nodes.get(id).map(|node| &node.kind) {
-                Some(NodeKind::Text { content, style, .. }) => {
-                    let measured = text.measure(content, style, width);
+            let Some(node) = nodes.get(id) else {
+                return Size::default();
+            };
+            match &node.kind {
+                NodeKind::Text { content } => {
+                    let measured = text.measure(content, &node.text_style, width);
                     // Rounded up, so the width given back at paint time never wraps sooner.
                     Size::new(measured.width.ceil(), measured.height.ceil())
                 }
-                Some(NodeKind::Editor(state)) => editor::measure(&mut text, state, width),
+                NodeKind::Editor(state) => editor::measure(&mut text, state, width),
+                NodeKind::Image(state) => {
+                    state.measure(input.known_width, input.known_height, input.max_width)
+                }
                 _ => Size::default(),
             }
         });
@@ -90,7 +97,7 @@ impl Inner {
 /// view. Repeats while that changes the tree, a few times at most.
 pub(crate) fn update(tree: &Shared, size: Size) {
     for _ in 0..8 {
-        let ran = {
+        {
             let mut inner = tree.borrow_mut();
             let ran = inner.compute_layout(size);
             // Offsets set from outside are brought within range even without a new layout.
@@ -98,15 +105,38 @@ pub(crate) fn update(tree: &Shared, size: Size) {
                 inner.scroll_dirty = false;
                 inner.sync_scrolling();
             }
-            ran
-        };
+        }
+        settle(tree);
+        let gone = tree.borrow_mut().position_overlays(size);
+        for id in gone {
+            overlay::dismiss(tree, id, DismissReason::AnchorGone);
+        }
         settle(tree);
         reveal_caret(tree);
+        reveal_focus(tree);
         settle(tree);
         let again = tree.borrow().needs_layout;
-        if !ran || !again {
+        if !again {
             break;
         }
+    }
+}
+
+/// Scrolls an element focused as an overlay opened into view, once it has a place.
+fn reveal_focus(tree: &Shared) {
+    let target = {
+        let mut inner = tree.borrow_mut();
+        // Placing overlays may ask for another layout first.
+        if inner.needs_layout {
+            return;
+        }
+        let Some(id) = inner.reveal_focus.take() else {
+            return;
+        };
+        inner.layout.rect(id).map(|rect| (id, rect))
+    };
+    if let Some((id, rect)) = target {
+        reveal_rect(tree, id, rect);
     }
 }
 

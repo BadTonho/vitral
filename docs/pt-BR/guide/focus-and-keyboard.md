@@ -25,6 +25,8 @@ column((
 - `.on_focus(...)` e `.on_blur(...)` rodam quando o elemento ganha ou perde o foco.
 - `.disabled(prop)` ignora o ponteiro, o teclado e o foco no elemento e em tudo dentro dele. Um elemento que fica desabilitado perde o foco.
 - `.focus_trap()` mantém Tab e Shift+Tab dentro do elemento enquanto o foco está nele, como os diálogos precisam.
+- `.focus_group()` faz dos elementos focáveis internos uma única parada de Tab, como os radios.
+- `.outline(prop)` desenha um anel em volta do elemento, sem ocupar espaço, para indicar o foco.
 
 Tab e Shift+Tab percorrem os elementos focáveis na ordem em que aparecem na árvore, voltando ao início nas pontas. Focar um elemento pelo teclado o rola para a vista.
 
@@ -96,7 +98,7 @@ column(content)
 
 ### As teclas do próprio Vitral
 
-Tab, as teclas de edição dos campos de texto e as teclas de rolagem também são ações: `FocusAction`, `EditAction` e `ScrollAction`, ligadas por `Keymap::platform_defaults` com as convenções de cada sistema. Uma aplicação pode ligar os mesmos atalhos às suas próprias ações, que têm prioridade. Uma tecla pode disparar várias ações em sequência: as setas movem o cursor num campo de texto e rolam em outros lugares.
+Tab, as teclas de edição dos campos de texto, as teclas dos componentes e as de rolagem também são ações: `FocusAction`, `EditAction`, `ControlAction` e `ScrollAction`, ligadas por `Keymap::platform_defaults` com as convenções de cada sistema. Uma aplicação pode ligar os mesmos atalhos às suas próprias ações, que têm prioridade. Uma tecla pode disparar várias ações em sequência: as setas movem o cursor num campo de texto, senão agem no componente focado (como um slider), senão rolam.
 
 ### Digitação e atalhos
 

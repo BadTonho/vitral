@@ -28,6 +28,8 @@ Um efeito também é dono do que cria enquanto roda: antes de cada nova execuç�
 text(move || format!("Cliques: {}", count.get()))
 ```
 
+Propriedades de layout, estilo de texto, cursor, contorno e semântica também são reativas.
+
 A função de view roda uma vez. Uma propriedade passada como closure vira um efeito que calcula o valor e o guarda naquele único elemento. Alterar `count` executa de novo só esse efeito, que atualiza o texto, marca o elemento para uma nova medição e pede um redesenho. Nada mais é reconstruído.
 
 `dynamic` e `for_each` são efeitos que mudam os filhos de um elemento. Cada filho que montam ganha o seu próprio escopo, pertencente ao elemento e não ao efeito, então sobrevive quando o efeito roda de novo: o `for_each` mantém o escopo de uma linha enquanto a sua chave continua e o descarta, com tudo o que a linha criou, quando a linha é removida.

@@ -1,0 +1,24 @@
+[package]
+name = "vitral-widgets"
+description = "Basic components for the Vitral UI framework: unstyled behavior and Vitral's own look."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[features]
+default = ["vitral-look"]
+# Vitral's own look, used by every component unless the application provides another.
+vitral-look = []
+
+[dependencies]
+vitral-core.workspace = true
+vitral-layout.workspace = true
+vitral-reactive.workspace = true
+vitral-text.workspace = true
+vitral-theme.workspace = true
+vitral-view.workspace = true

@@ -3,12 +3,15 @@
 use super::Element;
 use crate::{
     action::{KeyBinding, Keymap},
+    control::{Control, ElementRef},
     event::{KeyEvent, PointerEvent, Propagation},
     handles::{FocusHandle, Interaction},
-    prop::IntoProp,
+    overlay::Overlay,
+    prop::{IntoProp, IntoText},
+    semantics::{self, Semantics},
     shortcut::IntoShortcut,
 };
-use std::any::TypeId;
+use std::{any::TypeId, rc::Rc};
 
 impl Element {
     // ---- pointer ------------------------------------------------------------------------
@@ -60,7 +63,82 @@ impl Element {
         self
     }
 
+    // ---- controls -----------------------------------------------------------------------
+
+    /// Attaches the behavior of a component. An element has one control; setting another
+    /// replaces it.
+    pub fn control(mut self, control: impl Control) -> Self {
+        self.control = Some(Rc::new(control));
+        self
+    }
+
+    /// Lets code find this element through `element_ref`.
+    pub fn element_ref(mut self, element_ref: ElementRef) -> Self {
+        self.element_ref = Some(element_ref);
+        self
+    }
+
+    // ---- floating content ---------------------------------------------------------------
+
+    /// Attaches an [`Overlay`](crate::Overlay), content that floats over the interface
+    /// while its signal is true. An element has one; setting another replaces it.
+    pub fn overlay(mut self, overlay: Overlay) -> Self {
+        self.overlay = Some(Box::new(overlay));
+        self
+    }
+
+    // ---- semantics ------------------------------------------------------------------------
+
+    /// What assistive technologies are told this element is.
+    pub fn semantics(mut self, semantics: Semantics) -> Self {
+        self.semantic_role = Some(semantics.role);
+        self.semantic_properties.extend(semantics.properties);
+        self
+    }
+
+    /// The name assistive technologies give this element, instead of its text. The
+    /// application provides it in the user's language. On components, it names elements
+    /// that show no text, such as a button with only an icon.
+    pub fn accessible_label(mut self, label: impl IntoText) -> Self {
+        self.semantic_properties
+            .push(semantics::edit(label.into_text(), |data, text| {
+                data.label = semantics::non_empty(text);
+            }));
+        self
+    }
+
+    /// More about the element than its name, read after it.
+    pub fn accessible_description(mut self, description: impl IntoText) -> Self {
+        self.semantic_properties
+            .push(semantics::edit(description.into_text(), |data, text| {
+                data.description = semantics::non_empty(text);
+            }));
+        self
+    }
+
+    /// Hides the element and its children from assistive technologies, for decoration that
+    /// carries no meaning.
+    pub fn semantics_hidden(mut self) -> Self {
+        self.semantics_hidden = true;
+        self
+    }
+
     // ---- focus --------------------------------------------------------------------------
+
+    /// Makes the focusable elements inside one Tab stop, as the buttons of a radio group
+    /// are: Tab goes to the one with focus, or else the current one (see
+    /// [`Element::group_current`]), or else the first that can take focus. Controls move
+    /// between them with [`ControlCx::focus_in_group`](crate::ControlCx::focus_in_group).
+    pub fn focus_group(mut self) -> Self {
+        self.focus.group = true;
+        self
+    }
+
+    /// While `current` is true, makes this the element of its focus group Tab stops at.
+    pub fn group_current(mut self, current: impl IntoProp<bool>) -> Self {
+        self.group_current = Some(current.into_prop());
+        self
+    }
 
     /// Lets the element take keyboard focus, by Tab or by clicking it.
     pub fn focusable(mut self) -> Self {

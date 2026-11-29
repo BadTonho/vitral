@@ -13,6 +13,7 @@ cargo build --workspace
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+cargo test -p vitral-widgets --no-default-features
 ```
 
 `cargo test --workspace` inclui duas verificações do workspace. `vitral_workspace_is_self_contained` falha quando alguma crate tem uma dependência `path` fora deste repositório. `published_crates_ship_the_license_files` falha quando uma crate publicável não tem `LICENSE-MIT` ou `LICENSE-APACHE`, ou quando as cópias dela diferem das que estão na raiz: o Cargo só empacota arquivos de dentro da pasta da crate, então cada crate publicada mantém a própria cópia. Os testes precisam do `cargo` disponível, o que sempre acontece quando eles rodam pelo Cargo.
@@ -34,9 +35,14 @@ cargo run -p vitral --example form
 cargo run -p vitral --example notes
 cargo run -p vitral --example log_viewer
 cargo run -p vitral --example themes
+cargo run -p vitral --example gallery
+cargo run -p vitral --example preferences
+cargo run -p vitral --example order_form
+cargo run -p vitral --example dashboard
+cargo run -p vitral --example custom_look
 ```
 
-Coisas que os testes não cobrem e que vale experimentar à mão: digitar com um método de entrada (por exemplo, japonês), a área de transferência do sistema com outras aplicações, e mudar o modo escuro, a cor de destaque ou o tamanho do texto nas configurações do sistema com um exemplo aberto.
+Coisas que os testes não cobrem e que vale experimentar à mão: digitar com um método de entrada (por exemplo, japonês, também em campos de senha e numéricos), a área de transferência do sistema com outras aplicações, e mudar o modo escuro, a cor de destaque, o alto contraste ou o tamanho do texto nas configurações do sistema com um exemplo aberto. Depois de mudanças nos componentes, use a `gallery` só com o teclado, nas escalas de 100%, 150% e 200%, com um leitor de tela, e abra um select perto de cada borda da janela.
 
 O código de plataforma de cada sistema só compila nele. Para verificar o código de Linux e macOS a partir de outro sistema, adicione os alvos com `rustup target add x86_64-unknown-linux-gnu aarch64-apple-darwin` e rode `cargo clippy --workspace --all-targets --target <alvo> -- -D warnings`.
 

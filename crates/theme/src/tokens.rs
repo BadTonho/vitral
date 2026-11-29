@@ -20,15 +20,26 @@ pub struct ColorRoles {
     pub accent_text: Color,
     /// Lines that separate or outline.
     pub border: Color,
+    /// The outline that identifies a control, such as a check box or a text field, with a
+    /// contrast of at least 3:1 against the surfaces.
+    pub control_border: Color,
     /// The ring around the element that has keyboard focus.
     pub focus_ring: Color,
     pub danger: Color,
+    /// Text and icons drawn on the danger color.
+    pub danger_text: Color,
     pub warning: Color,
     pub success: Color,
     /// The highlight behind selected text, usually translucent so the text stays readable.
     pub selection: Color,
     /// The thumb of a scrollbar.
     pub scrollbar: Color,
+    /// Text of controls that ignore input. Dimmed, and still legible: at least 2:1 against
+    /// the disabled surface.
+    pub disabled_text: Color,
+    /// The fill of controls that ignore input.
+    pub disabled_surface: Color,
+    pub disabled_border: Color,
 }
 
 /// Corner radii, from small controls to large panels.

@@ -1,9 +1,11 @@
 //! Colors, borders, shadows and text style.
 
-use super::{Element, Kind};
-use crate::{event::CursorIcon, prop::IntoProp};
-use vitral_core::{Border, Color, Corners, Shadow};
-use vitral_text::{FontFamily, TextStyle};
+use super::{Element, Fit, Kind};
+use crate::{
+    event::CursorIcon,
+    prop::{IntoProp, IntoText},
+};
+use vitral_core::{Border, Color, Corners, Outline, Shadow};
 
 impl Element {
     pub fn background(mut self, color: impl IntoProp<Color>) -> Self {
@@ -28,6 +30,38 @@ impl Element {
         self
     }
 
+    /// A line drawn around the outside of the element, over what is around it, such as a
+    /// focus ring. It takes no space and takes no clicks; an ancestor that clips can still
+    /// cut it off.
+    pub fn outline(mut self, outline: impl IntoProp<Option<Outline>>) -> Self {
+        self.outline = Some(outline.into_prop());
+        self
+    }
+
+    /// How a [`bitmap`](crate::bitmap) element fills a size of another shape. Has no
+    /// effect on other elements.
+    pub fn fit(mut self, fit: Fit) -> Self {
+        self.fit = fit;
+        self
+    }
+
+    /// How many pixels of a [`bitmap`](crate::bitmap) element's image make one logical
+    /// pixel, such as 2 for an image made for screens of that scale. Has no effect on
+    /// other elements.
+    pub fn pixel_density(mut self, density: f32) -> Self {
+        if density.is_finite() && density > 0.0 {
+            self.pixel_density = density;
+        }
+        self
+    }
+
+    /// The width of a [`stroke`](crate::stroke) element's line, in logical pixels. Two by
+    /// default.
+    pub fn stroke_width(mut self, width: impl IntoProp<f32>) -> Self {
+        self.stroke_width = Some(width.into_prop());
+        self
+    }
+
     /// Cuts off children where they leave the element's rectangle.
     pub fn clip(mut self) -> Self {
         self.clip = true;
@@ -36,54 +70,17 @@ impl Element {
 
     /// The shape of the mouse pointer over this element and its children, unless a child
     /// sets its own.
-    pub fn cursor(mut self, cursor: CursorIcon) -> Self {
-        self.cursor = Some(cursor);
+    pub fn cursor(mut self, cursor: impl IntoProp<CursorIcon>) -> Self {
+        self.cursor = Some(cursor.into_prop());
         self
     }
 
     // ---- text ---------------------------------------------------------------------------
 
-    /// The font size of a text element, in logical pixels.
-    pub fn font_size(mut self, size: f32) -> Self {
-        self.text_style.size = size;
-        self
-    }
-
-    /// The color of a text element. Without one, text uses the theme's text color.
+    /// The color of text. A container passes its color on to the text inside it that sets
+    /// none. Without any, text uses the theme's text color.
     pub fn color(mut self, color: impl IntoProp<Color>) -> Self {
         self.text_color = Some(color.into_prop());
-        self
-    }
-
-    /// From 100 (thin) to 900 (black); 400 is regular and 700 bold.
-    pub fn weight(mut self, weight: u16) -> Self {
-        self.text_style.weight = weight;
-        self
-    }
-
-    pub fn bold(self) -> Self {
-        self.weight(700)
-    }
-
-    pub fn italic(mut self) -> Self {
-        self.text_style.italic = true;
-        self
-    }
-
-    pub fn family(mut self, family: FontFamily) -> Self {
-        self.text_style.family = family;
-        self
-    }
-
-    /// Distance between lines of a text element, as a multiple of the font size.
-    pub fn line_height(mut self, line_height: f32) -> Self {
-        self.text_style.line_height = line_height;
-        self
-    }
-
-    /// Replaces the whole text style, for example with one from the theme's typography.
-    pub fn text_style(mut self, style: TextStyle) -> Self {
-        self.text_style = style;
         self
     }
 
@@ -103,6 +100,55 @@ impl Element {
     pub fn read_only(mut self, read_only: impl IntoProp<bool>) -> Self {
         if let Kind::Editor(spec) = &mut self.kind {
             spec.read_only = Some(read_only.into_prop());
+        }
+        self
+    }
+
+    /// Shows `text`, dimmed, while a [`text_edit`](crate::text_edit) element is empty. It
+    /// is a hint, never the value. Has no effect on other elements.
+    pub fn placeholder(mut self, text: impl IntoText) -> Self {
+        if let Kind::Editor(spec) = &mut self.kind {
+            spec.placeholder = Some(text.into_text());
+        }
+        self
+    }
+
+    /// While `password` is true, shows a [`text_edit`](crate::text_edit) element's text as
+    /// dots, does not let it be copied, and asks the system to treat it as a password. Has
+    /// no effect on other elements.
+    pub fn password(mut self, password: impl IntoProp<bool>) -> Self {
+        if let Kind::Editor(spec) = &mut self.kind {
+            spec.password = Some(password.into_prop());
+        }
+        self
+    }
+
+    /// Limits how many characters the user can type or paste into a
+    /// [`text_edit`](crate::text_edit) element, counted as users see them. Text the
+    /// application sets is not limited. Has no effect on other elements.
+    pub fn max_length(mut self, max_length: usize) -> Self {
+        if let Kind::Editor(spec) = &mut self.kind {
+            spec.max_length = Some(max_length);
+        }
+        self
+    }
+
+    /// Changes what the user types, pastes or composes into a
+    /// [`text_edit`](crate::text_edit) element before it is inserted, for example keeping
+    /// only digits. It receives the new text alone. Has no effect on other elements.
+    pub fn input_filter(mut self, filter: impl Fn(&str) -> String + 'static) -> Self {
+        if let Kind::Editor(spec) = &mut self.kind {
+            spec.filter = Some(Box::new(filter));
+        }
+        self
+    }
+
+    /// Runs after the user changes the text of a [`text_edit`](crate::text_edit) element,
+    /// once its signal holds the new text. Changes the application makes do not run it. Has
+    /// no effect on other elements.
+    pub fn on_change(mut self, handler: impl FnMut(&str) + 'static) -> Self {
+        if let Kind::Editor(spec) = &mut self.kind {
+            spec.on_change = Some(Box::new(handler));
         }
         self
     }
