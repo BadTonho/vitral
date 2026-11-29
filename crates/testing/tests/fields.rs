@@ -5,8 +5,8 @@ use vitral_core::{Color, Point};
 use vitral_layout::Align;
 use vitral_reactive::{Signal, signal};
 use vitral_render::Primitive;
-use vitral_testing::TestHarness;
-use vitral_view::{Role, SemanticAction, column, text, text_edit};
+use vitral_testing::{HarnessOptions, TestHarness};
+use vitral_view::{Platform, Role, SemanticAction, column, text, text_edit};
 use vitral_widgets::{Look, NumberFormat, button, number_field, provide_look, text_field};
 
 type Log = Rc<RefCell<Vec<String>>>;
@@ -209,10 +209,19 @@ struct Numbers {
 }
 
 fn numbers() -> Numbers {
+    numbers_on(Platform::current())
+}
+
+/// The price field, with the keyboard conventions of `platform`.
+fn numbers_on(platform: Platform) -> Numbers {
     let log = Log::default();
     let changes = log.clone();
     let mut handle = None;
-    let ui = TestHarness::new(400.0, 300.0, || {
+    let options = HarnessOptions {
+        platform,
+        ..HarnessOptions::default()
+    };
+    let ui = TestHarness::with_options(400.0, 300.0, options, || {
         let price = signal(12.5);
         handle = Some(price);
         column((
@@ -285,20 +294,38 @@ fn escape_and_text_that_is_no_number_give_the_value_back() {
 }
 
 #[test]
-fn arrows_and_assistive_technology_step_numbers() {
+fn arrows_step_numbers_and_leave_the_other_keys_to_the_text() {
+    for platform in [Platform::Windows, Platform::Linux, Platform::MacOs] {
+        let Numbers { mut ui, price, .. } = numbers_on(platform);
+        ui.focus_role(Role::SpinButton, "Price");
+        for _ in 0..3 {
+            ui.press("Up");
+        }
+        assert_eq!(price.get_untracked(), 12.8, "no error accumulates");
+        ui.press("PageUp");
+        assert_eq!(price.get_untracked(), 13.8);
+        ui.press("Down");
+        assert_eq!(price.get_untracked(), 13.7);
+        // The key that goes to the start of the line still does: Home, except on macOS,
+        // where Home scrolls and Command+Left moves the caret.
+        let line_start = if platform == Platform::MacOs {
+            "Cmd+Left"
+        } else {
+            "Home"
+        };
+        ui.press(line_start);
+        let caret = ui.focused_editor().expect("editor").1.focus;
+        assert_eq!(caret, 0, "{platform:?}");
+        // Neither it nor Home steps the number.
+        ui.press("Home");
+        assert_eq!(price.get_untracked(), 13.7, "{platform:?}");
+    }
+}
+
+#[test]
+fn stepping_and_assistive_technology_set_numbers() {
     let Numbers { mut ui, price, .. } = numbers();
     ui.focus_role(Role::SpinButton, "Price");
-    for _ in 0..3 {
-        ui.press("Up");
-    }
-    assert_eq!(price.get_untracked(), 12.8, "no error accumulates");
-    ui.press("PageUp");
-    assert_eq!(price.get_untracked(), 13.8);
-    ui.press("Down");
-    assert_eq!(price.get_untracked(), 13.7);
-    // Home and End still move the caret.
-    ui.press("Home");
-    assert_eq!(ui.focused_editor().expect("editor").1.focus, 0);
     // Stepping starts from what is typed.
     ui.press("Mod+A");
     ui.type_text("2");
