@@ -30,4 +30,4 @@ Descreva um elemento com `.semantics(Semantics::new(Role::...))`, com propriedad
 - Use a interface só com o teclado: Tab, Shift+Tab, Espaço, Enter, setas e Esc.
 - Experimente um leitor de tela: Narrator no Windows (Win+Ctrl+Enter), VoiceOver no macOS (Cmd+F5) ou Orca no Linux.
 
-**Situação:** no Windows, a árvore e as ações foram conferidas pela UI Automation, a interface que o Narrator usa. O VoiceOver no macOS e o Orca no Linux ainda não foram verificados.
+**Situação:** no Windows, a árvore e as ações foram conferidas pela UI Automation, a interface que o Narrator usa. Uma conferência com o Narrator encontrou problemas, listados como [dívida técnica](../roadmap/roadmap.md#dívida-técnica). O VoiceOver no macOS e o Orca no Linux ainda não foram verificados.

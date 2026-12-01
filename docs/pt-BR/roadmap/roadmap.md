@@ -71,7 +71,7 @@ Todos os temas são construídos sobre os mesmos tokens, então podem ser combin
 
 1. **Núcleo** (concluído na 0.0.2): aplicação e janela, árvore de elementos com sinais, layout Flexbox/Grid, retângulos com cantos arredondados, bordas e sombras, texto simples, entrada de mouse e um harness de testes que roda sem janela. Termina com os exemplos "olá mundo" e "contador".
 2. **Interação** (concluído na 0.0.3): edição de texto com métodos de entrada (IME), foco e navegação por Tab, atalhos de teclado e ações, área de transferência, rolagem, listas virtualizadas, os tokens de tema acima e a leitura das preferências do sistema (modo, cor de destaque, fonte, contraste, movimento reduzido).
-3. **Componentes básicos** (implementados na 0.0.4; aguardando a conferência com o leitor de tela Narrator), cada um com comportamento sem estilo, acessibilidade e o tema do Vitral nas variantes Neutra e Equilibrada: botão, checkbox, radio, switch, slider, campos de texto e número, select, barra de progresso e imagem. As camadas translúcidas ficam opacas até o estágio 4. O suporte a leitores de tela no macOS (VoiceOver) e no Linux (Orca) ainda não foi verificado.
+3. **Componentes básicos** (concluídos na 0.0.4, com [dívida técnica de leitor de tela](#dívida-técnica)), cada um com comportamento sem estilo, acessibilidade e o tema do Vitral nas variantes Neutra e Equilibrada: botão, checkbox, radio, switch, slider, campos de texto e número, select, barra de progresso e imagem. As camadas translúcidas ficam opacas até o estágio 4. O suporte a leitores de tela no macOS (VoiceOver) e no Linux (Orca) ainda não foi verificado.
 4. **Camadas e janelas:** animações (transições, molas e a opção "reduzir movimento" do sistema), popups, menus, diálogos, toasts, várias janelas e diálogos de arquivo, além de superfícies translúcidas com desfoque do fundo, que completam a variante Equilibrada e habilitam a variante Vidro.
 5. **Mídia:** imagens, SVG, um canvas vetorial, uma superfície `wgpu` da própria aplicação (para jogos, CAD, vídeo e 3D) e arrastar e soltar.
 6. **Componentes avançados:** data grid, árvore, abas, painéis divididos, um inspetor de elementos e o renderizador por software.
@@ -79,3 +79,17 @@ Todos os temas são construídos sobre os mesmos tokens, então podem ser combin
 8. **Visuais do sistema:** os temas de sistema na ordem acima (Fluent, macOS, depois Adwaita e Breeze), e um acabamento final das variantes próprias do Vitral.
 
 Cada estágio adiciona testes para tudo o que entrega e exemplos de tipos diferentes de aplicação.
+
+## Dívida técnica
+
+Problemas conhecidos que não bloqueiam o próximo estágio.
+
+### Leitores de tela
+
+Encontrados com o Narrator no Windows (em português), usando o exemplo `gallery` no estilo padrão.
+
+- **Posição errada nos conjuntos.** Botões de rádio e opções de lista são anunciados uma posição acima. O Vitral conta as posições a partir de um, o AccessKit conta a partir de zero, e o `vitral-a11y` repassa o número sem ajuste.
+- **Total ausente.** O Narrator não diz quantas opções existem. A causa vista no código é que o `vitral-a11y` define o total em cada item, enquanto o AccessKit o espera no grupo ou na lista.
+- **Teste ausente.** Os testes conferem as posições na árvore do próprio Vitral, não nos nós convertidos para o AccessKit. A correção precisa de um teste destes últimos, e os grupos de rádio e os selects precisam ser conferidos de novo com o Narrator.
+- **A confirmar.** Uma barra de progresso sem valor conhecido é lida como "0%", embora o Vitral não envie um valor atual. Apagar um texto selecionado foi lido como "nova linha" na única vez em que foi testado. Nenhum dos dois foi comparado com outra aplicação.
+- **Não conferido.** Os estilos Neutral e Unstyled, os modos claro, escuro e de alto contraste escolhidos no exemplo, campos inválidos, descrições e os outros exemplos.
