@@ -21,12 +21,17 @@ pub(crate) enum Kind {
     /// Part of an image: `uv` covers the drawn area, and the shadow sigma holds the mip
     /// level.
     Image = 5,
+    /// A translucent surface: samples the blurred copy of what is behind it, with the
+    /// color as a tint over it.
+    Backdrop = 6,
 }
 
 /// A run of instances drawn together: those that sample the same image, or none.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Batch {
     pub image: Option<Bitmap>,
+    /// The blur this batch starts with: it needs what was drawn before it.
+    pub backdrop: Option<usize>,
     pub instances: std::ops::Range<u32>,
 }
 
@@ -47,7 +52,7 @@ pub(crate) struct Instance {
     pub uv: [f32; 4],
     /// Clip rectangle: left, top, right, bottom.
     pub clip: [f32; 4],
-    /// Kind, border or stroke width, shadow sigma or image mip level, unused.
+    /// Kind, border or stroke width, shadow sigma or image mip level, opacity.
     pub params: [f32; 4],
 }
 
@@ -95,6 +100,20 @@ pub(crate) struct Built {
     pub missing_glyphs: usize,
     /// The instances in painting order, split where the image they sample changes.
     pub batches: Vec<Batch>,
+    /// The translucent surfaces, in painting order.
+    pub backdrops: Vec<BackdropJob>,
+}
+
+/// A translucent surface waiting for its blur to be planned.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct BackdropJob {
+    /// Its instance, whose texture coordinates the plan decides.
+    pub instance: usize,
+    /// The surface: x, y, width, height in physical pixels.
+    pub shape: [f32; 4],
+    pub clip: [f32; 4],
+    /// The Gaussian's standard deviation in physical pixels.
+    pub sigma: f32,
 }
 
 /// Appends the instances for `scene` drawn at `scale` to `out`, placing glyphs in `atlas`.
@@ -118,7 +137,38 @@ pub(crate) fn build(
         });
         let first = out.len() as u32;
         let mut image = None;
+        let mut backdrop = None;
         match &item.primitive {
+            Primitive::Backdrop {
+                rect,
+                corners,
+                blur,
+                tint,
+            } => {
+                let shape = scaled(*rect, scale);
+                backdrop = Some(built.backdrops.len());
+                built.backdrops.push(BackdropJob {
+                    instance: out.len(),
+                    shape: xywh(shape),
+                    clip,
+                    // As for shadows, the radius spans two standard deviations.
+                    sigma: blur * scale / 2.0,
+                });
+                out.push(Instance {
+                    area: xywh(shape.expanded(EDGE_MARGIN)),
+                    shape: xywh(shape),
+                    radii: radii(
+                        corners
+                            .scaled(scale)
+                            .clamped(shape.size.width, shape.size.height),
+                    ),
+                    color: rgba(*tint),
+                    border_color: [0.0; 4],
+                    uv: [0.0; 4],
+                    clip,
+                    params: [Kind::Backdrop as u32 as f32, 0.0, 0.0, 0.0],
+                });
+            }
             Primitive::Image {
                 rect,
                 corners,
@@ -184,6 +234,7 @@ pub(crate) fn build(
                 rect,
                 corners,
                 shadow,
+                hollow,
             } => {
                 let spread = shadow.spread * scale;
                 let shape = scaled(rect.translated(shadow.offset), scale).expanded(spread);
@@ -199,12 +250,23 @@ pub(crate) fn build(
                     shape: xywh(shape),
                     radii: radii(grown.clamped(shape.size.width, shape.size.height)),
                     color: rgba(shadow.color),
-                    border_color: [0.0; 4],
+                    // For a hollow shadow, the box left out of it; its corners are
+                    // taken to be the shadow's.
+                    border_color: if *hollow {
+                        xywh(scaled(*rect, scale))
+                    } else {
+                        [0.0; 4]
+                    },
                     uv: [0.0; 4],
                     clip,
                     // The blur is the distance over which the shadow fades; a Gaussian
                     // covers it with two standard deviations.
-                    params: [Kind::Shadow as u32 as f32, 0.0, blur / 2.0, 0.0],
+                    params: [
+                        Kind::Shadow as u32 as f32,
+                        f32::from(u8::from(*hollow)),
+                        blur / 2.0,
+                        0.0,
+                    ],
                 });
             }
             Primitive::Stroke {
@@ -270,21 +332,32 @@ pub(crate) fn build(
                 }
             }
         }
-        add_to_batches(&mut built.batches, image, first..out.len() as u32);
+        for instance in &mut out[first as usize..] {
+            instance.params[3] = item.opacity;
+        }
+        add_to_batches(&mut built.batches, image, backdrop, first..out.len() as u32);
     }
     built
 }
 
 /// Extends the last batch when it can take the instances, keeping the painting order.
-fn add_to_batches(batches: &mut Vec<Batch>, image: Option<Bitmap>, new: std::ops::Range<u32>) {
+fn add_to_batches(
+    batches: &mut Vec<Batch>,
+    image: Option<Bitmap>,
+    backdrop: Option<usize>,
+    new: std::ops::Range<u32>,
+) {
     if new.is_empty() {
         return;
     }
     match batches.last_mut() {
         // Glyphs and shapes sample no image, so they join whatever batch comes before.
-        Some(last) if image.is_none() || last.image == image => last.instances.end = new.end,
+        Some(last) if backdrop.is_none() && (image.is_none() || last.image == image) => {
+            last.instances.end = new.end;
+        }
         _ => batches.push(Batch {
             image,
+            backdrop,
             instances: new,
         }),
     }
@@ -333,7 +406,7 @@ mod tests {
         // 20 logical px becomes 40 physical, then is limited to half the height.
         assert_eq!(instance.radii, [10.0; 4]);
         assert_eq!(instance.clip, [0.0, 0.0, 100.0, 80.0]);
-        assert_eq!(instance.params, [0.0, 4.0, 0.0, 0.0]);
+        assert_eq!(instance.params, [0.0, 4.0, 0.0, 1.0]);
     }
 
     #[test]
@@ -349,7 +422,7 @@ mod tests {
         assert_eq!(instance.shape, [8.0, 11.0, 24.0, 24.0]);
         assert_eq!(instance.radii, [6.0; 4]);
         assert_eq!(instance.area, [-5.0, -2.0, 50.0, 50.0]);
-        assert_eq!(instance.params, [1.0, 0.0, 4.0, 0.0]);
+        assert_eq!(instance.params, [1.0, 0.0, 4.0, 1.0]);
         assert_eq!(instance.clip, NO_CLIP);
     }
 
@@ -392,7 +465,7 @@ mod tests {
         assert_eq!(instance.radii, [28.0, 8.0, 0.0, 0.0]);
         // Half the width of 4 physical pixels, plus the margin.
         assert_eq!(instance.area, [1.0, 5.0, 30.0, 22.0]);
-        assert_eq!(instance.params, [4.0, 4.0, 0.0, 0.0]);
+        assert_eq!(instance.params, [4.0, 4.0, 0.0, 1.0]);
     }
 
     #[test]
@@ -421,6 +494,40 @@ mod tests {
             batches,
             [(None, 0..1), (Some(first), 1..4), (Some(second), 4..5)]
         );
+    }
+
+    #[test]
+    fn translucent_surfaces_start_a_batch_of_their_own() {
+        let area = Rect::new(10.0, 10.0, 20.0, 20.0);
+        let fill = BoxPaint {
+            background: Color::BLACK,
+            ..BoxPaint::default()
+        };
+        let mut scene = Scene::new();
+        scene.draw_box(area, fill);
+        scene.draw_hollow_shadow(
+            area,
+            Corners::all(4.0),
+            Shadow::new(Point::new(0.0, 2.0), 8.0, 0.0, Color::BLACK),
+        );
+        scene.draw_backdrop(area, Corners::all(4.0), 12.0, Color::WHITE.with_alpha(0.7));
+        scene.draw_box(area, fill);
+        // An opaque tint needs nothing of what is behind.
+        scene.draw_backdrop(area, Corners::default(), 12.0, Color::WHITE);
+        let (instances, built) = build_scene(&scene, 2.0);
+        assert_eq!(instances[1].params[1], 1.0);
+        assert_eq!(instances[1].border_color, [20.0, 20.0, 40.0, 40.0]);
+        assert_eq!(instances[2].params[0], Kind::Backdrop as u32 as f32);
+        assert_eq!(instances[4].params[0], Kind::Box as u32 as f32);
+        let batches: Vec<_> = built
+            .batches
+            .iter()
+            .map(|batch| (batch.backdrop, batch.instances.clone()))
+            .collect();
+        assert_eq!(batches, [(None, 0..2), (Some(0), 2..5)]);
+        assert_eq!(built.backdrops.len(), 1);
+        assert_eq!(built.backdrops[0].instance, 2);
+        assert_eq!(built.backdrops[0].sigma, 12.0);
     }
 
     #[test]

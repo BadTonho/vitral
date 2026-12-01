@@ -35,7 +35,7 @@ Goals:
 - **Embedded webviews** as part of the framework, not an afterthought.
 - **Fast with large interfaces:** long virtualized lists, large amounts of text and many panes stay smooth, without slowing down small apps.
 
-> Status: stages 1 and 2 of the [roadmap](docs/en/roadmap/roadmap.md) are done, and stage 3 is implemented: windows, signals, Flexbox/Grid layout, rounded boxes with borders and shadows, text, images, mouse and keyboard input, focus and Tab navigation, shortcuts and actions, text editing with input methods, the clipboard, scrolling, virtual lists, theme tokens, the system's appearance preferences, the [basic components](docs/en/guide/components.md) with an overlay layer, and screen reader support, all testable without a window. Screen readers on macOS and Linux are not verified yet. Animations, menus and dialogs come next.
+> Status: stages 1 to 4 of the [roadmap](docs/en/roadmap/roadmap.md) are done: windows, signals, Flexbox/Grid layout, rounded boxes with borders and shadows, text, images, mouse and keyboard input, focus, shortcuts and actions, text editing with input methods, the clipboard, scrolling, virtual lists, theme tokens and the system's appearance preferences, the [basic components](docs/en/guide/components.md), [animations](docs/en/guide/animation.md), [popovers, menus, dialogs and toasts](docs/en/guide/menus-and-dialogs.md), [several windows and file dialogs](docs/en/guide/windows-and-files.md), translucent surfaces with background blur and screen reader support, all testable without a window. Screen reader support has [known problems and unchecked parts](docs/en/roadmap/roadmap.md#technical-debt). Media comes next.
 
 ## Getting started
 
@@ -53,6 +53,7 @@ cargo run -p vitral --example preferences
 cargo run -p vitral --example order_form
 cargo run -p vitral --example dashboard
 cargo run -p vitral --example custom_look
+cargo run -p vitral --example photo_library --features file-dialogs
 ```
 
 ## Crates
@@ -69,7 +70,7 @@ cargo run -p vitral --example custom_look
 | `vitral-view` | The element tree, the builders (`column`, `row`, `container`, `text`, `text_edit`, `bitmap`, `dynamic`, `for_each`, `virtual_list`), input, focus, controls, overlays, semantics, shortcuts and actions. |
 | `vitral-widgets` | The basic components: behavior, the unstyled look and Vitral's look (`vitral-look` feature). |
 | `vitral-platform` | `App`, windows, the event loop (`winit`), the clipboard (`arboard`) and the system preferences. |
-| `vitral-animation` | Not started: transitions and easing (stage 4). |
+| `vitral-animation` | Values that move: interpolation, easing, springs and tweens. |
 | `vitral-a11y` | Screen reader support: the interface's semantics to AccessKit and back. |
 | `vitral-testing` | Internal for now: drives interfaces in tests without a window. |
 | `vitral-workspace-checks` | Internal: fails the tests if the workspace depends on code outside it or a published crate lacks its license files. |

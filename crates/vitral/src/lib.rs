@@ -69,13 +69,19 @@ pub mod prelude {
     pub use vitral_text::FontFamily;
     pub use vitral_theme::{Mode, StateStyle, TextRole, Theme, Variant};
     pub use vitral_view::{
+        Corner, Easing, OverlayMotion, Placement, Spring, Transition, WindowHandle, animated,
+        use_file_dialog, use_timers, use_window, use_windows,
+    };
+    pub use vitral_view::{
         CursorIcon, EditAction, Element, Fit, FocusHandle, Interaction, ItemHeight, KeyEvent,
         Keymap, MouseButton, Orientation, PointerEvent, Propagation, ScrollAxes, ScrollHandle,
         ThemeChoice, View, column, container, dynamic, empty, for_each, row, text, text_edit,
         use_clipboard, use_theme, use_theme_choice, virtual_list,
     };
     pub use vitral_widgets::{
-        Binding, Emphasis, Look, NumberFormat, SelectOption, button, checkbox, image, number_field,
+        Binding, Emphasis, Look, Menu, MenuItem, NumberFormat, SelectOption, Toast, ToastKind,
+        button, checkbox, context_menu, dialog, image, menu_button, number_field, popover,
         progress_bar, provide_look, radio, radio_group, select, slider, switch, text_field,
+        toast_host, toaster,
     };
 }

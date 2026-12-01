@@ -71,11 +71,26 @@ All themes are built on the same tokens, so they can be mixed and adjusted:
 
 1. **Core** (done in 0.0.2): application and window, element tree with signals, Flexbox/Grid layout, rectangles with rounded corners, borders and shadows, plain text, mouse input and a test harness that runs without a window. Ends with "hello world" and "counter" examples.
 2. **Interaction** (done in 0.0.3): text editing with input methods (IME), focus and Tab navigation, keyboard shortcuts and actions, clipboard, scrolling, virtualized lists, the theme tokens above, and reading the system preferences (mode, accent color, font, contrast, reduced motion).
-3. **Basic components** (implemented in 0.0.4; awaiting a screen reader check with Narrator), each with unstyled behavior, accessibility and Vitral's theme in its Neutral and Balanced variants: button, checkbox, radio button, switch, slider, text and number fields, select, progress bar and image. Translucent layers fall back to opaque until stage 4. Screen reader support on macOS (VoiceOver) and Linux (Orca) is not verified yet.
-4. **Layers and windows:** animations (transitions, springs and the system "reduce motion" setting), popups, menus, dialogs, toasts, multiple windows and file dialogs, and translucent surfaces with background blur, which complete the Balanced variant and enable the Glass variant.
+3. **Basic components** (done in 0.0.4, with [screen reader technical debt](#technical-debt)), each with unstyled behavior, accessibility and Vitral's theme in its Neutral and Balanced variants: button, checkbox, radio button, switch, slider, text and number fields, select, progress bar and image. Screen reader support on macOS (VoiceOver) and Linux (Orca) is not verified yet.
+4. **Layers and windows** (done in 0.0.5): animations (transitions, springs and the system "reduce motion" setting), popovers, menus, dialogs, toasts, multiple windows and file dialogs, and translucent surfaces with background blur, which complete the Balanced variant and enable the Glass variant. The blur shows what is behind a surface inside the window; the window itself is opaque. The new components have not been checked with a screen reader.
 5. **Media:** images, SVG, a vector canvas, an application-owned `wgpu` surface (for games, CAD, video and 3D) and drag and drop.
 6. **Advanced components:** data grid, tree, tabs, split panes, an element inspector and the software renderer.
 7. **System integration:** webviews, system tray, notifications, and optional crates such as charts, date and color pickers, a code view and docking panels.
 8. **System looks:** the system themes in the order above (Fluent, macOS, then Adwaita and Breeze), and a final polish of Vitral's own variants.
 
 Each stage adds tests for everything it delivers and examples from different kinds of applications.
+
+## Technical debt
+
+Known problems that do not block the next stage.
+
+### Screen readers
+
+Found with Narrator on Windows (in Portuguese), using the `gallery` example with its default style.
+
+- **Wrong position in sets.** Radio buttons and list options are announced one place too high. Vitral counts positions from one, while AccessKit counts from zero, and `vitral-a11y` passes the number on unchanged.
+- **Missing set size.** Narrator does not say how many options there are. The cause seen in the code is that `vitral-a11y` sets the size on each item, while AccessKit expects it on the group or list.
+- **Missing test.** Tests check positions in Vitral's own tree, not in the converted AccessKit nodes. The fix needs a test of the latter, and radio groups and selects need to be checked with Narrator again.
+- **To be confirmed.** A progress bar with no known value is read as "0%", although Vitral sends no current value. Deleting selected text was read as "new line" the one time it was tried. Neither was compared with another application.
+- **Not checked.** The Neutral and Unstyled styles, the light, dark and high-contrast modes picked in the example, invalid fields, descriptions and the other examples.
+- **Stage 4 components.** Popovers, menus, dialogs, toasts and their announcements have not been tried with Narrator or any other screen reader. Their semantics are only checked in tests.

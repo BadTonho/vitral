@@ -16,6 +16,8 @@ Os handlers são tirados do elemento, chamados e devolvidos. As mudanças de sin
 
 Arrastar o polegar de uma barra de rolagem, uma seleção de texto ou um controle que capturou o ponteiro o acompanha até o botão ser solto, aonde quer que ele vá.
 
+Soltar o botão direito pede um menu na posição do ponteiro ao elemento mais próximo com `on_context_menu`.
+
 A roda vai para o contêiner de rolagem mais interno sob o ponteiro que ainda pode se mover na sua direção.
 
 ## Teclado
@@ -46,4 +48,4 @@ A plataforma informa ao método de entrada se o elemento focado aceita texto (`V
 
 ## Tempo
 
-A árvore lê o tempo de um `Clock`, o real nas aplicações e um `ManualClock` nos testes, para cliques duplos e o piscar do cursor. `ViewTree::next_deadline` diz à plataforma quando desenhar de novo mesmo sem mudanças, como na próxima piscada do cursor; o loop de eventos dorme até lá.
+A árvore lê o tempo de um `Clock`, o real nas aplicações e um `ManualClock` nos testes, para cliques duplos, o piscar do cursor e [animações e temporizadores](animation.md). `ViewTree::next_deadline` diz à plataforma quando desenhar de novo mesmo sem mudanças, como na próxima piscada do cursor; o loop de eventos dorme até lá.

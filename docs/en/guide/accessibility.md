@@ -30,4 +30,4 @@ Describe an element with `.semantics(Semantics::new(Role::...))`, with reactive 
 - Use the interface with only the keyboard: Tab, Shift+Tab, Space, Enter, arrows and Escape.
 - Try a screen reader: Narrator on Windows (Win+Ctrl+Enter), VoiceOver on macOS (Cmd+F5) or Orca on Linux.
 
-**Status:** on Windows, the tree and actions have been checked through UI Automation, the interface Narrator uses. VoiceOver on macOS and Orca on Linux have not been verified yet.
+**Status:** on Windows, the tree and actions have been checked through UI Automation, the interface Narrator uses. A check with Narrator found problems, listed as [technical debt](../roadmap/roadmap.md#technical-debt). VoiceOver on macOS and Orca on Linux have not been verified yet.

@@ -1,4 +1,4 @@
-//! Every basic component and its states, in Vitral's Neutral and Balanced variants or
+//! Every component and its states, in Vitral's Neutral, Balanced and Glass variants or
 //! unstyled, in each mode.
 //!
 //! Run with `cargo run -p vitral --example gallery`. Try it with only the keyboard and with
@@ -16,6 +16,7 @@ fn main() -> vitral::Result {
 enum Style {
     Neutral,
     Balanced,
+    Glass,
     Unstyled,
 }
 
@@ -79,6 +80,57 @@ impl State {
     }
 }
 
+/// What floats over the interface.
+fn layers(disabled: Signal<bool>) -> Element {
+    let off = move || disabled.get();
+    let toasts = toaster();
+    let help = signal(false);
+    let ask = signal(false);
+    let wrap = signal(true);
+    section(
+        "Layers",
+        (
+            menu_button("Menu", move || {
+                Menu::new()
+                    .item(MenuItem::new("Copy").shortcut("Ctrl+C"))
+                    .item(MenuItem::new("Unavailable").disabled(true))
+                    .separator()
+                    .item(MenuItem::checkbox("Wrap lines", wrap))
+                    .item(MenuItem::submenu("More", || {
+                        Menu::new().item(MenuItem::new("Properties"))
+                    }))
+            })
+            .disabled(off),
+            popover(
+                help,
+                button("Popover")
+                    .disabled(off)
+                    .on_click(move || help.update(|open| *open = !*open)),
+                || text("A panel beside what opened it."),
+            )
+            .accessible_label("Help"),
+            button("Dialog")
+                .disabled(off)
+                .on_click(move || ask.set(true)),
+            button("Toast").disabled(off).on_click(move || {
+                toasts.show(Toast::new("Saved").close_button("Dismiss"));
+            }),
+            context_menu(text("Right-click here"), || {
+                Menu::new().item(MenuItem::new("Paste"))
+            })
+            .accessible_label("Actions"),
+            dialog(ask, "A question", move || {
+                column((
+                    text("Nothing else can be used while it is open."),
+                    button("Close").on_click(move || ask.set(false)),
+                ))
+                .gap(12.0)
+            }),
+            toast_host(toasts),
+        ),
+    )
+}
+
 fn components(state: State, disabled: Signal<bool>) -> Element {
     let off = move || disabled.get();
     let click = move || state.clicks.update(|clicks| *clicks += 1);
@@ -102,6 +154,7 @@ fn components(state: State, disabled: Signal<bool>) -> Element {
                 text(move || format!("Clicks: {}", state.clicks.get())),
             ),
         ),
+        layers(disabled),
         section(
             "On and off",
             (
@@ -204,6 +257,7 @@ pub fn gallery() -> impl View {
     effect(move || {
         let variant = match style.get() {
             Style::Neutral => Variant::Neutral,
+            Style::Glass => Variant::Glass,
             Style::Balanced | Style::Unstyled => Variant::Balanced,
         };
         choice.set(match mode.get() {
@@ -217,6 +271,7 @@ pub fn gallery() -> impl View {
                 vec![
                     SelectOption::new(Style::Neutral, "Neutral"),
                     SelectOption::new(Style::Balanced, "Balanced"),
+                    SelectOption::new(Style::Glass, "Glass"),
                     SelectOption::new(Style::Unstyled, "Unstyled"),
                 ]
             })

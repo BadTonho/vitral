@@ -39,6 +39,9 @@ pub enum ControlAction {
     Open,
     /// Give up what is in progress, such as a press, an edit or an open list.
     Cancel,
+    /// Show the commands for what has focus. Elements with
+    /// [`Element::on_context_menu`](crate::Element::on_context_menu) answer it.
+    ContextMenu,
 }
 
 /// Something that happened to a control.
@@ -58,6 +61,8 @@ pub enum ControlEvent<'a> {
     },
     /// The capture ended without a release, for example because the window lost focus.
     PointerCancel,
+    /// The pointer came over the element or inside it. Disabled elements do not receive it.
+    PointerEnter,
     /// The element was clicked. Sent to controls whose [`Control::is_clickable`] is true,
     /// before the application's click handler.
     Click,

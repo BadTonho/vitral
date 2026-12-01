@@ -8,7 +8,8 @@ Um `Control` é comportamento ligado a um elemento, num lugar separado dos handl
 
 - pressionamentos e, com `ControlCx::capture_pointer`, arrastes aonde o ponteiro for, terminando com o soltar ou um cancelamento (janela sem foco, elemento desabilitado ou removido);
 - `Click`, antes do handler de clique da aplicação;
-- `ControlAction`s (`Press`, `Confirm`, setas, `PageUp`, `PageDown`, `Home`, `End`, `Open`, `Cancel`), ligadas pelo keymap padrão e religáveis. Uma tecla ligada a várias coisas tenta a edição, depois o controle focado e depois a rolagem;
+- `ControlAction`s (`Press`, `Confirm`, setas, `PageUp`, `PageDown`, `Home`, `End`, `Open`, `Cancel`, `ContextMenu`), ligadas pelo keymap padrão e religáveis. Uma tecla ligada a várias coisas tenta a edição, depois o controle focado e depois a rolagem;
+- o ponteiro chegando sobre ele;
 - teclas soltas, texto digitado que nenhum atalho usou, mudanças de foco, movimentos dentro de um grupo de foco e pedidos de tecnologias assistivas.
 
 Um controle atualiza o próprio estado antes de chamar o código da aplicação, que pode remover o elemento. `ElementRef` permite que um controle encontre partes do que desenhou, como o botão deslizante de um slider.
@@ -27,4 +28,10 @@ Só o botão esquerdo clica e mostra elementos pressionados; o visual de pressio
 
 Ela é posicionada ao lado da âncora (o dono, ou `anchor_to`), no lado preferido ou no outro quando este tem mais espaço, deslocada para ficar na janela e limitada ao espaço disponível; o limite depende só da âncora e da janela, então o posicionamento nunca oscila.
 
-Ela fecha com Esc (a do topo), um clique fora dela e da âncora (consumido por padrão), Tab (ou prende o Tab), a janela perdendo o foco, e o dono sendo ocultado, desabilitado ou removido, ou a âncora saindo da vista pela rolagem. Ela pega o foco quando pedido (`initial_focus`) e o devolve quando fecha com ele. Camadas se aninham; fechar uma fecha as que ela possui. O estágio 4 monta popups, menus e diálogos sobre isto.
+Ela fecha com Esc (a do topo), um clique fora dela e da âncora (consumido por padrão), Tab (ou prende o Tab), a janela perdendo o foco, e o dono sendo ocultado, desabilitado ou removido, ou a âncora saindo da vista pela rolagem. Ela pega o foco quando pedido (`initial_focus`) e o devolve quando fecha com ele. Camadas se aninham; fechar uma fecha as que ela possui.
+
+Além de ficar ao lado de uma âncora, uma camada pode ficar no centro ou em um canto da janela, ou ao lado de um ponto. Só as ancoradas fecham quando a âncora sai da vista pela rolagem. Uma camada **modal** desenha um véu sobre o que está embaixo; enquanto ela está aberta, o teste de ponteiro, o foco, as ações assistivas e a árvore semântica param nela e no que está acima, e a janela perder o foco não a fecha. Uma camada **sempre no topo** fica acima das outras, até das abertas depois, como os toasts. O que um clique fora faz (`OutsidePress::Consume`, `PassThrough` ou `Ignore`), e se Escape e a perda de foco da janela a fecham, são opções. Escape passa pelas camadas sempre no topo que não fecha, e uma modal que ele não fecha fica com a tecla.
+
+## O que é construído sobre isto
+
+Popovers, menus, diálogos e toasts do `vitral-widgets` usam só essa API pública. Um submenu é uma camada do seu item, e por isso fechar um menu fecha os submenus; um clique fora de um submenu passa adiante para fechar os menus em volta. Um menu de contexto é colocado em um ponto e aberto por `Element::on_context_menu`, alcançado pelo botão direito e pela tecla Menu ou Shift+F10. Tudo flutua dentro da janela: não há janelas de popup.

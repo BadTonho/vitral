@@ -29,6 +29,9 @@ mod notes;
 #[path = "../../vitral/examples/order_form.rs"]
 mod order_form;
 #[allow(dead_code)]
+#[path = "../../vitral/examples/photo_library.rs"]
+mod photo_library;
+#[allow(dead_code)]
 #[path = "../../vitral/examples/preferences.rs"]
 mod preferences;
 #[allow(dead_code)]
@@ -361,4 +364,31 @@ fn the_custom_look_keeps_the_behavior() {
     ui.focus_role(Role::Switch, "Vibration");
     ui.press("Space");
     assert!(ui.has_text("▯▯"));
+}
+
+#[test]
+fn the_photo_library_deletes_with_a_way_back() {
+    use vitral::view::Role;
+    let mut ui = TestHarness::new(760.0, 560.0, photo_library::photo_library);
+    ui.set_preferences(SystemPreferences {
+        reduce_motion: true,
+        ..SystemPreferences::default()
+    });
+    ui.assert_accessible();
+    ui.click_role(Role::Button, "Actions for Harbor");
+    ui.click_text("Delete…");
+    ui.get_by_role(Role::AlertDialog, "Delete this photo?");
+    ui.click_text("Delete");
+    assert!(ui.has_text("Deleted Harbor"));
+    assert!(ui.has_text("4 photos"));
+    ui.click_text("Undo");
+    assert!(ui.has_text("5 photos"));
+
+    // Opening a photo asks for a window.
+    ui.click_role(Role::Button, "Actions for Dunes");
+    ui.click_text("Open in a window");
+    assert!(matches!(
+        ui.take_window_commands().as_slice(),
+        [vitral::view::WindowCommand::Open { options, .. }] if options.title == "Dunes"
+    ));
 }

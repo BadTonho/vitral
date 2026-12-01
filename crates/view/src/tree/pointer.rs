@@ -43,12 +43,15 @@ impl Inner {
     /// Overlays are above everything, and their chains end at their root.
     pub(crate) fn hit_chain(&self, point: Point) -> Vec<ElementId> {
         let mut chain = Vec::new();
-        for &overlay in self.overlays.iter().rev() {
+        let overlays = self.overlays_above_modal().unwrap_or(&self.overlays);
+        for &overlay in overlays.iter().rev() {
             if self.is_overlay_shown(overlay) && self.hit(overlay, point, &mut chain) {
                 return chain;
             }
         }
-        if let Some(root) = self.root {
+        if self.top_modal().is_none()
+            && let Some(root) = self.root
+        {
             self.hit(root, point, &mut chain);
         }
         chain
@@ -222,6 +225,13 @@ fn update_hover(tree: &Shared, chain: Vec<ElementId>, position: Point) {
         call(tree, id, HandlerKind::Leave, position, None, 0);
     }
     for &id in chain.iter().rev().filter(|id| !previous.contains(id)) {
+        let enabled = {
+            let inner = tree.borrow();
+            inner.nodes.contains_key(id) && !inner.is_disabled(id)
+        };
+        if enabled {
+            control::send(tree, id, &ControlEvent::PointerEnter);
+        }
         call(tree, id, HandlerKind::Enter, position, None, 0);
     }
 }
@@ -435,6 +445,24 @@ pub(crate) fn pressed(tree: &Shared, position: Point, button: MouseButton, modif
     );
 }
 
+/// Asks the nearest element of `chain` that offers a context menu to show it at
+/// `position`. Returns whether one did.
+pub(crate) fn context_menu(tree: &Shared, chain: &[ElementId], position: Point) -> bool {
+    for &id in chain {
+        let called = super::node::with_handler(
+            tree,
+            id,
+            |node| &mut node.input.context_menu,
+            |handler| handler(position),
+        );
+        if called {
+            settle(tree);
+            return true;
+        }
+    }
+    false
+}
+
 /// Offers a press to the controls under the pointer, from the deepest, until one uses it.
 fn press_controls(tree: &Shared, chain: &[ElementId], position: Point, clicks: u32) {
     for &id in chain {
@@ -501,6 +529,9 @@ pub(crate) fn released(tree: &Shared, position: Point, button: MouseButton) {
         Some(button),
         clicks,
     );
+    if button == MouseButton::Right {
+        context_menu(tree, &chain, position);
+    }
     if button != MouseButton::Left {
         return;
     }

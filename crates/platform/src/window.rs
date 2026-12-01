@@ -1,75 +1,33 @@
-//! Window options and the state kept for each open window.
+//! The state kept for each open window.
 
 use crate::input::{cursor_icon, is_opaque, logical_size, valid_scale};
 use std::{sync::Arc, time::Instant};
 use vitral_core::{Color, Point, Rect, Size};
 use vitral_render::{Renderer, WindowSurface};
-use vitral_view::{CursorIcon, Modifiers, ViewTree};
+use vitral_view::{CursorIcon, Modifiers, ViewTree, WindowKey, WindowOptions};
 use winit::{
     dpi::{LogicalPosition, LogicalSize},
     window::{ImePurpose, Window, WindowAttributes},
 };
 
-/// How a window opens.
-#[derive(Clone, Debug, PartialEq)]
-pub struct WindowOptions {
-    pub title: String,
-    /// Inner size in logical pixels.
-    pub size: Size,
-    pub min_size: Option<Size>,
-    pub resizable: bool,
-    /// The color behind everything the window draws. Without one, the theme's surface color,
-    /// which follows light and dark mode.
-    pub background: Option<Color>,
-}
-
-impl WindowOptions {
-    pub fn new(title: impl Into<String>) -> Self {
-        Self {
-            title: title.into(),
-            size: Size::new(800.0, 600.0),
-            min_size: None,
-            resizable: true,
-            background: None,
-        }
+/// What winit needs to open a window as asked.
+pub(crate) fn attributes(options: &WindowOptions) -> WindowAttributes {
+    let transparent = options.background.is_some_and(|color| !is_opaque(color));
+    let mut attributes = Window::default_attributes()
+        .with_title(&options.title)
+        .with_inner_size(LogicalSize::new(options.size.width, options.size.height))
+        .with_resizable(options.resizable)
+        .with_transparent(transparent);
+    if let Some(min) = options.min_size {
+        attributes = attributes.with_min_inner_size(LogicalSize::new(min.width, min.height));
     }
-
-    pub fn size(mut self, width: f32, height: f32) -> Self {
-        self.size = Size::new(width, height);
-        self
-    }
-
-    pub fn min_size(mut self, width: f32, height: f32) -> Self {
-        self.min_size = Some(Size::new(width, height));
-        self
-    }
-
-    pub fn resizable(mut self, resizable: bool) -> Self {
-        self.resizable = resizable;
-        self
-    }
-
-    pub fn background(mut self, color: Color) -> Self {
-        self.background = Some(color);
-        self
-    }
-
-    pub(crate) fn attributes(&self) -> WindowAttributes {
-        let transparent = self.background.is_some_and(|color| !is_opaque(color));
-        let mut attributes = Window::default_attributes()
-            .with_title(&self.title)
-            .with_inner_size(LogicalSize::new(self.size.width, self.size.height))
-            .with_resizable(self.resizable)
-            .with_transparent(transparent);
-        if let Some(min) = self.min_size {
-            attributes = attributes.with_min_inner_size(LogicalSize::new(min.width, min.height));
-        }
-        attributes
-    }
+    attributes
 }
 
 /// A window, its renderer and its tree, plus what was last told to the system about it.
 pub(crate) struct OpenWindow {
+    /// Its name among the application's windows.
+    pub key: WindowKey,
     pub window: Arc<Window>,
     /// The connection to the system's accessibility interfaces.
     pub adapter: accesskit_winit::Adapter,

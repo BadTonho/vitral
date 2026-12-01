@@ -8,6 +8,7 @@
 
 mod app;
 mod clipboard;
+mod dialogs;
 mod input;
 mod preferences;
 mod runner;
@@ -15,4 +16,4 @@ mod window;
 
 pub use app::{App, Error};
 pub use preferences::PreferencesError;
-pub use window::WindowOptions;
+pub use vitral_view::WindowOptions;

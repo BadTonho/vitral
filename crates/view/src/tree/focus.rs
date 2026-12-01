@@ -21,6 +21,11 @@ use vitral_core::{Point, Rect};
 pub(crate) fn set_focus(tree: &Shared, target: Option<ElementId>, visible: bool) {
     let previous = {
         let mut inner = tree.borrow_mut();
+        // What is animating away, or behind a modal overlay, takes no focus: asking for
+        // it changes nothing.
+        if target.is_some_and(|id| inner.is_closing(id) || inner.is_behind_modal(id)) {
+            return;
+        }
         let target = target.filter(|id| inner.nodes.contains_key(*id));
         if inner.focused == target && inner.focus_visible == visible {
             return;
@@ -100,11 +105,25 @@ fn tab_order(inner: &Inner) -> Vec<ElementId> {
         })
     });
     let mut order = Vec::new();
-    let start = trap.or(inner.root);
+    // With focus nowhere, a modal overlay is where it goes.
+    let start = trap.or_else(|| inner.top_modal()).or(inner.root);
     if let Some(start) = start {
         collect_tab_stops(inner, start, &mut order);
     }
     one_per_group(inner, order)
+}
+
+/// The first element of an overlay that Tab stops at, or its root when it can take focus.
+pub(crate) fn first_stop(inner: &Inner, root: ElementId) -> Option<ElementId> {
+    let mut order = Vec::new();
+    collect_tab_stops(inner, root, &mut order);
+    one_per_group(inner, order).first().copied().or_else(|| {
+        inner
+            .nodes
+            .get(root)
+            .is_some_and(|node| node.focus.focusable)
+            .then_some(root)
+    })
 }
 
 /// Keeps one Tab stop for each focus group: the focused element, or else the current one,

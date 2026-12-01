@@ -24,6 +24,8 @@ pub struct SystemPreferences {
     pub high_contrast: bool,
     /// Whether the user asked for less motion: animations should be instant or very short.
     pub reduce_motion: bool,
+    /// Whether the user asked for less transparency: surfaces should be opaque.
+    pub reduce_transparency: bool,
 }
 
 impl Default for SystemPreferences {
@@ -35,6 +37,7 @@ impl Default for SystemPreferences {
             text_scale: 1.0,
             high_contrast: false,
             reduce_motion: false,
+            reduce_transparency: false,
         }
     }
 }

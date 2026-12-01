@@ -43,6 +43,7 @@ pub(crate) fn read() -> Result<SystemPreferences, PreferencesError> {
         let workspace = NSWorkspace::sharedWorkspace();
         preferences.high_contrast = workspace.accessibilityDisplayShouldIncreaseContrast();
         preferences.reduce_motion = workspace.accessibilityDisplayShouldReduceMotion();
+        preferences.reduce_transparency = workspace.accessibilityDisplayShouldReduceTransparency();
 
         let font = NSFont::systemFontOfSize(0.0);
         preferences.font_family = font.familyName().map(|name| name.to_string());

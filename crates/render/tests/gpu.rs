@@ -241,3 +241,145 @@ fn text_paints_glyph_pixels_in_its_color() {
         "only blue is mixed into the white background"
     );
 }
+
+fn fill(color: Color) -> BoxPaint {
+    BoxPaint {
+        background: color,
+        ..BoxPaint::default()
+    }
+}
+
+/// Black on the left half, white on the right.
+fn halves(scene: &mut Scene, size: f32) {
+    scene.draw_box(Rect::new(0.0, 0.0, size / 2.0, size), fill(Color::BLACK));
+}
+
+#[test]
+fn opacity_fades_what_is_drawn_under_it() {
+    let mut scene = Scene::new();
+    scene.push_opacity(0.5);
+    scene.draw_box(Rect::new(0.0, 0.0, 32.0, 64.0), fill(Color::BLACK));
+    scene.pop_opacity();
+    scene.draw_box(Rect::new(32.0, 0.0, 32.0, 64.0), fill(Color::BLACK));
+    let Some(image) = render(&scene, &mut text_system(), 64, 1.0) else {
+        return;
+    };
+    assert!(close(image.pixel(16, 32).unwrap(), [128, 128, 128, 255]));
+    assert!(close(image.pixel(48, 32).unwrap(), [0, 0, 0, 255]));
+}
+
+#[test]
+fn translucent_surfaces_blur_what_is_behind_them() {
+    for scale in [1.0, 2.0] {
+        let mut scene = Scene::new();
+        halves(&mut scene, 128.0);
+        scene.draw_backdrop(
+            Rect::new(16.0, 32.0, 96.0, 64.0),
+            Corners::all(16.0),
+            24.0,
+            Color::WHITE.with_alpha(0.0),
+        );
+        let size = (128.0 * scale) as u32;
+        let Some(image) = render(&scene, &mut text_system(), size, scale) else {
+            return;
+        };
+        let at = |x: f32, y: f32| image.pixel((x * scale) as u32, (y * scale) as u32).unwrap()[0];
+        // Above the surface, the edge stays sharp.
+        assert_eq!((at(62.0, 8.0), at(66.0, 8.0)), (0, 255), "scale {scale}");
+        // Behind it, the edge became a ramp.
+        let ramp: Vec<u8> = [40.0, 52.0, 64.0, 76.0, 88.0]
+            .iter()
+            .map(|&x| at(x, 64.0))
+            .collect();
+        assert!(ramp.is_sorted(), "scale {scale}: {ramp:?}");
+        assert!((90..=166).contains(&ramp[2]), "scale {scale}: {ramp:?}");
+        assert!(ramp[1] > 15 && ramp[3] < 240, "scale {scale}: {ramp:?}");
+        assert!(ramp[0] < 40 && ramp[4] > 215, "scale {scale}: {ramp:?}");
+        // The rounded corner is not blurred.
+        assert_eq!(at(17.0, 33.0), 0, "scale {scale}");
+    }
+}
+
+#[test]
+fn surfaces_are_tinted_stack_and_obey_clips() {
+    let mut scene = Scene::new();
+    scene.draw_box(Rect::new(0.0, 0.0, 128.0, 128.0), fill(Color::BLACK));
+    let tint = Color::WHITE.with_alpha(0.5);
+    scene.draw_backdrop(
+        Rect::new(0.0, 0.0, 96.0, 96.0),
+        Corners::default(),
+        8.0,
+        tint,
+    );
+    scene.draw_box(Rect::new(10.0, 10.0, 8.0, 8.0), fill(Color::WHITE));
+    // A second surface sees the first and what is on it.
+    scene.draw_backdrop(
+        Rect::new(48.0, 48.0, 80.0, 80.0),
+        Corners::default(),
+        4.0,
+        tint,
+    );
+    scene.push_clip(Rect::new(0.0, 100.0, 20.0, 28.0));
+    scene.draw_backdrop(
+        Rect::new(0.0, 100.0, 40.0, 28.0),
+        Corners::default(),
+        4.0,
+        tint,
+    );
+    scene.pop_clip();
+    let Some(image) = render(&scene, &mut text_system(), 128, 1.0) else {
+        return;
+    };
+    let red = |x, y| image.pixel(x, y).unwrap()[0];
+    assert!(
+        red(30, 30).abs_diff(128) <= 4,
+        "one surface: {}",
+        red(30, 30)
+    );
+    assert!(
+        red(70, 70).abs_diff(192) <= 6,
+        "two surfaces: {}",
+        red(70, 70)
+    );
+    assert!(red(112, 112).abs_diff(128) <= 4, "only the second");
+    assert_eq!(red(13, 13), 255, "drawn over the first surface, and sharp");
+    assert!(red(10, 114).abs_diff(128) <= 4, "inside the clip");
+    assert_eq!(red(30, 114), 0, "outside the clip");
+    assert_eq!(red(110, 20), 0, "outside every surface");
+}
+
+#[test]
+fn hollow_shadows_stay_out_from_under_their_box() {
+    let rect = Rect::new(20.0, 20.0, 40.0, 24.0);
+    let shadow = Shadow::new(Point::new(0.0, 6.0), 8.0, 0.0, Color::BLACK);
+    let mut scene = Scene::new();
+    scene.draw_hollow_shadow(rect, Corners::all(4.0), shadow);
+    let Some(image) = render(&scene, &mut text_system(), 80, 1.0) else {
+        return;
+    };
+    assert_eq!(image.pixel(40, 32).unwrap()[0], 255, "under the box");
+    assert!(image.pixel(40, 47).unwrap()[0] < 200, "below the box");
+}
+
+#[test]
+fn a_surface_over_nothing_but_the_background_still_draws() {
+    let mut scene = Scene::new();
+    scene.draw_backdrop(
+        Rect::new(8.0, 8.0, 32.0, 32.0),
+        Corners::default(),
+        12.0,
+        Color::BLACK.with_alpha(0.5),
+    );
+    let mut renderer = match renderer() {
+        Some(renderer) => renderer,
+        None => return,
+    };
+    // Twice, reusing the textures, and at another size.
+    for size in [48, 48, 96] {
+        let image = renderer
+            .render_image(&scene, &mut text_system(), size, size, 1.0, Color::WHITE)
+            .expect("the image is read back");
+        assert!(close(image.pixel(24, 24).unwrap(), [128, 128, 128, 255]));
+        assert!(close(image.pixel(44, 44).unwrap(), [255, 255, 255, 255]));
+    }
+}

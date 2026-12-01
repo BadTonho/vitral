@@ -12,6 +12,7 @@ categories.workspace = true
 
 [dependencies]
 slotmap.workspace = true
+vitral-animation.workspace = true
 vitral-core.workspace = true
 vitral-layout.workspace = true
 vitral-reactive.workspace = true

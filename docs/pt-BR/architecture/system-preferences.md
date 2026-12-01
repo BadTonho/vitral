@@ -10,6 +10,7 @@ O `vitral-platform` lê as preferências de aparência do usuário quando a apli
 | Escala do texto | `UISettings.TextScaleFactor` | `text-scaling-factor` do GNOME | Não existe; sempre 1 |
 | Alto contraste | `AccessibilitySettings.HighContrast` | `contrast` do portal | Aumentar contraste |
 | Reduzir movimento | `UISettings.AnimationsEnabled` | `reduced-motion` do portal, `enable-animations` do GNOME ou `AnimationDurationFactor` do KDE | Reduzir movimento |
+| Reduzir transparência | `UISettings.AdvancedEffectsEnabled` | Não existe; sempre desligada | Reduzir transparência |
 
 No Linux, tudo vem da interface de configurações do portal de desktop XDG, oferecida pelo GNOME, pelo KDE e por outros desktops; os valores do próprio `org.freedesktop.appearance` do portal têm prioridade sobre os específicos de cada desktop.
 

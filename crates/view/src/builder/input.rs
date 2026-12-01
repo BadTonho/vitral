@@ -12,6 +12,7 @@ use crate::{
     shortcut::IntoShortcut,
 };
 use std::{any::TypeId, rc::Rc};
+use vitral_core::Point;
 
 impl Element {
     // ---- pointer ------------------------------------------------------------------------
@@ -47,6 +48,15 @@ impl Element {
     /// Runs when the pointer leaves this element and its children.
     pub fn on_pointer_leave(mut self, handler: impl FnMut(&PointerEvent) + 'static) -> Self {
         self.handlers.leave = Some(Box::new(handler));
+        self
+    }
+
+    /// Runs when a context menu is asked for on this element or inside it: with the right
+    /// button, at the pointer, or with the keyboard (the Menu key or Shift+F10), under the
+    /// element that has focus. The nearest element with a handler receives the point, in
+    /// window coordinates.
+    pub fn on_context_menu(mut self, handler: impl FnMut(Point) + 'static) -> Self {
+        self.input.context_menu = Some(Box::new(handler));
         self
     }
 

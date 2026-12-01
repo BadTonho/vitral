@@ -2,17 +2,26 @@
 
 use crate::{
     button::ButtonParts,
+    dialog::DialogParts,
     image::ImageParts,
+    menu::{MenuItemParts, MenuParts, MenuSeparatorParts},
     number_field::NumberFieldParts,
+    popover::PopoverParts,
     progress::ProgressParts,
     select::{SelectListParts, SelectOptionParts, SelectParts},
     slider::SliderParts,
     text_field::{self, TextFieldParts},
+    toast::{ToastParts, ToastStackParts},
     toggle::{CheckboxParts, RadioGroupParts, RadioParts, SwitchParts},
 };
 use std::rc::Rc;
+use vitral_core::Color;
 use vitral_reactive::{provide_context, use_context};
-use vitral_view::{Element, ScrollAxes, column, empty, row};
+use vitral_theme::Theme;
+use vitral_view::{Element, Overlay, OverlayMotion, ScrollAxes, column, empty, row, use_theme};
+
+type LayerMotion = Rc<dyn Fn(&Theme) -> OverlayMotion>;
+type Scrim = Rc<dyn Fn(&Theme) -> Color>;
 
 /// How one kind of component appears. A skin receives the component's parts, its state and
 /// the application's content, and returns the elements that show them; it runs once, when
@@ -44,6 +53,10 @@ macro_rules! looks {
         #[derive(Clone)]
         pub struct Look {
             $(pub(crate) $field: SharedSkin<$parts>,)+
+            /// How popovers, menus, dialogs and toasts appear and leave, if over time.
+            pub(crate) motion: Option<LayerMotion>,
+            /// The color a dialog draws over the interface behind it.
+            pub(crate) scrim: Scrim,
         }
 
         impl Look {
@@ -53,6 +66,8 @@ macro_rules! looks {
             pub fn unstyled() -> Self {
                 Self {
                     $($field: shared($unstyled),)+
+                    motion: None,
+                    scrim: Rc::new(|_| Color::TRANSPARENT),
                 }
             }
 
@@ -61,7 +76,25 @@ macro_rules! looks {
             pub fn vitral() -> Self {
                 Self {
                     $($field: shared($vitral),)+
+                    motion: Some(Rc::new(crate::vitral_look::layer_motion)),
+                    scrim: Rc::new(crate::vitral_look::scrim),
                 }
+            }
+
+            /// How popovers, menus, dialogs and toasts appear and leave. Without this,
+            /// the unstyled look shows them at once.
+            pub fn with_layer_motion(
+                mut self,
+                motion: impl Fn(&Theme) -> OverlayMotion + 'static,
+            ) -> Self {
+                self.motion = Some(Rc::new(motion));
+                self
+            }
+
+            /// The color a dialog draws over the interface behind it.
+            pub fn with_scrim(mut self, scrim: impl Fn(&Theme) -> Color + 'static) -> Self {
+                self.scrim = Rc::new(scrim);
+                self
             }
 
             $(
@@ -102,6 +135,36 @@ looks! {
         crate::vitral_look::select_option, with_select_option;
     image: ImageParts = |parts: ImageParts| parts.picture,
         crate::vitral_look::image, with_image;
+    popover: PopoverParts = |parts: PopoverParts| column(parts.content),
+        crate::vitral_look::popover, with_popover;
+    menu: MenuParts = |parts: MenuParts| parts.items.scroll(ScrollAxes::Vertical),
+        crate::vitral_look::menu, with_menu;
+    menu_item: MenuItemParts = |parts: MenuItemParts| {
+            let label = parts.label;
+            row((label, parts.shortcut.unwrap_or_else(empty)))
+        },
+        crate::vitral_look::menu_item, with_menu_item;
+    menu_separator: MenuSeparatorParts = |_: MenuSeparatorParts| empty(),
+        crate::vitral_look::menu_separator, with_menu_separator;
+    dialog: DialogParts = |parts: DialogParts| column((parts.title, parts.content)),
+        crate::vitral_look::dialog, with_dialog;
+    toast: ToastParts = |parts: ToastParts| {
+            row((parts.message, parts.action.unwrap_or_else(empty), parts.close.unwrap_or_else(empty)))
+        },
+        crate::vitral_look::toast, with_toast;
+    toast_stack: ToastStackParts = |parts: ToastStackParts| parts.toasts,
+        crate::vitral_look::toast_stack, with_toast_stack;
+}
+
+/// Gives an overlay the look's way of appearing and leaving.
+pub(crate) fn layer_motion(overlay: Overlay, look: &Look) -> Overlay {
+    match look.motion.clone() {
+        Some(motion) => {
+            let theme = use_theme();
+            overlay.motion(move || theme.with(|theme| motion(theme)))
+        }
+        None => overlay,
+    }
 }
 
 impl Default for Look {

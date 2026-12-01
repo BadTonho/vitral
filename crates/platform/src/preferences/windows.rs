@@ -54,6 +54,10 @@ pub(crate) fn read() -> Result<SystemPreferences, PreferencesError> {
     if let Ok(enabled) = settings.AnimationsEnabled() {
         preferences.reduce_motion = !enabled;
     }
+    if let Ok(enabled) = settings.AdvancedEffectsEnabled() {
+        // "Transparency effects" in the system settings.
+        preferences.reduce_transparency = !enabled;
+    }
     if let Ok(accessibility) = AccessibilitySettings::new()
         && let Ok(high_contrast) = accessibility.HighContrast()
     {

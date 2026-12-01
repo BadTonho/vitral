@@ -2,6 +2,7 @@
 
 use super::{
     ElementId, ViewError,
+    animation::{Slot, Value, bind_animated, bind_transition},
     control::cancel_capture,
     focus::set_focus,
     node::{
@@ -94,12 +95,16 @@ fn build_in_scope(tree: &Shared, element: Element, parent: Option<ElementId>) ->
         mut layout,
         layout_bindings,
         background,
+        material,
         border,
         corners,
         shadow,
         hidden,
         disabled,
         outline,
+        opacity,
+        offset,
+        transition,
         stroke_width,
         fit,
         pixel_density,
@@ -224,8 +229,12 @@ fn build_in_scope(tree: &Shared, element: Element, parent: Option<ElementId>) ->
             hidden: false,
             disabled: false,
             paint: BoxPaint::default(),
+            material: None,
             shadow: None,
             outline: None,
+            opacity: 1.0,
+            offset: Default::default(),
+            transition: None,
             color: None,
             text_parts,
             text_style: Default::default(),
@@ -313,11 +322,12 @@ fn build_in_scope(tree: &Shared, element: Element, parent: Option<ElementId>) ->
             Change::Measure
         });
     }
+    // Before the properties it moves.
+    if let Some(transition) = transition {
+        bind_transition(tree, id, transition);
+    }
     if let Some(color) = text_color {
-        bind(tree, id, color, |node, value| {
-            node.color = Some(value);
-            Change::Paint
-        });
+        bind_animated(tree, id, color, Slot::Color, Value::Color);
     }
     for binding in layout_bindings {
         bind(
@@ -349,34 +359,31 @@ fn build_in_scope(tree: &Shared, element: Element, parent: Option<ElementId>) ->
         });
     }
     if let Some(outline) = outline {
-        bind(tree, id, outline, |node, value| {
-            node.outline = value;
-            Change::Paint
-        });
+        bind_animated(tree, id, outline, Slot::Outline, Value::Outline);
     }
     if let Some(background) = background {
-        bind(tree, id, background, |node, value| {
-            node.paint.background = value;
+        bind_animated(tree, id, background, Slot::Background, Value::Color);
+    }
+    if let Some(material) = material {
+        bind(tree, id, material, |node, value| {
+            node.material = Some(value);
             Change::Paint
         });
     }
     if let Some(border) = border {
-        bind(tree, id, border, |node, value| {
-            node.paint.border = value;
-            Change::Paint
-        });
+        bind_animated(tree, id, border, Slot::Border, Value::Border);
     }
     if let Some(corners) = corners {
-        bind(tree, id, corners, |node, value| {
-            node.paint.corners = value;
-            Change::Paint
-        });
+        bind_animated(tree, id, corners, Slot::Corners, Value::Corners);
     }
     if let Some(shadow) = shadow {
-        bind(tree, id, shadow, |node, value| {
-            node.shadow = value;
-            Change::Paint
-        });
+        bind_animated(tree, id, shadow, Slot::Shadow, Value::Shadow);
+    }
+    if let Some(opacity) = opacity {
+        bind_animated(tree, id, opacity, Slot::Opacity, Value::Number);
+    }
+    if let Some(offset) = offset {
+        bind_animated(tree, id, offset, Slot::Offset, Value::Point);
     }
     if let Some(hidden) = hidden {
         bind(tree, id, hidden, |node, value| {
@@ -480,7 +487,7 @@ fn build_in_scope(tree: &Shared, element: Element, parent: Option<ElementId>) ->
 }
 
 /// Stores a property, now and, for closures, again whenever the signals they read change.
-fn bind<T: 'static>(
+pub(super) fn bind<T: 'static>(
     tree: &Shared,
     id: ElementId,
     prop: Prop<T>,
@@ -578,6 +585,8 @@ pub(crate) fn remove_subtree(tree: &Shared, id: ElementId) {
                 .overlays
                 .iter()
                 .copied()
+                .chain(inner.closing.iter().map(|closing| closing.id))
+                .filter(|overlay| !removed.contains(overlay))
                 .filter(|overlay| {
                     inner
                         .nodes
@@ -619,6 +628,11 @@ pub(crate) fn remove_subtree(tree: &Shared, id: ElementId) {
         }
     }
     inner.overlays.retain(|overlay| !removed.contains(overlay));
+    let (gone, closing): (Vec<_>, Vec<_>) = std::mem::take(&mut inner.closing)
+        .into_iter()
+        .partition(|closing| removed.contains(&closing.id));
+    inner.closing = closing;
+    inner.tracks.retain(|track| !removed.contains(&track.id));
     inner.sync_root_children();
     inner.hovered.retain(|hovered| !removed.contains(hovered));
     inner
@@ -653,4 +667,9 @@ pub(crate) fn remove_subtree(tree: &Shared, id: ElementId) {
         inner.reveal_caret = None;
     }
     inner.needs_layout = true;
+    drop(inner);
+    // After the tree is released: cleanups may use it.
+    for closing in gone {
+        closing.scope.dispose();
+    }
 }

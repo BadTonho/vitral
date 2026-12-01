@@ -378,6 +378,14 @@ impl Scope {
         }))
     }
 
+    /// A scope outside any other, whatever is running, so only [`Scope::dispose`] ends it,
+    /// such as for state shared by parts that come and go.
+    pub fn detached() -> Self {
+        Scope(with_runtime(|runtime| {
+            runtime.scopes.insert(ScopeSlot::default())
+        }))
+    }
+
     /// Runs `f` with this scope as the owner of what it creates.
     pub fn run<R>(self, f: impl FnOnce() -> R) -> R {
         struct OwnerGuard(Option<ScopeId>);

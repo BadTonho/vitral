@@ -32,10 +32,12 @@ use crate::{
 };
 use std::any::{Any, TypeId};
 use std::mem::Discriminant;
+use vitral_animation::Transition;
 use vitral_core::{Bitmap, Border, Color, Corners, Outline, Point, Shadow};
 use vitral_layout::LayoutStyle;
 use vitral_reactive::Signal;
 use vitral_text::TextStyle;
+use vitral_theme::Material;
 
 /// How an image fills an element whose shape differs from its own.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -57,6 +59,7 @@ pub(crate) type ActionHandler = Box<dyn FnMut(&dyn Any)>;
 pub(crate) type TextHandler = Box<dyn FnMut(&str)>;
 pub(crate) type InputFilter = Box<dyn Fn(&str) -> String>;
 pub(crate) type FocusChangeHandler = Box<dyn FnMut()>;
+pub(crate) type ContextMenuHandler = Box<dyn FnMut(Point)>;
 
 /// The pointer handlers of one element.
 #[derive(Default)]
@@ -77,6 +80,7 @@ pub(crate) struct InputHandlers {
     pub text_input: Option<TextHandler>,
     pub focus: Option<FocusChangeHandler>,
     pub blur: Option<FocusChangeHandler>,
+    pub context_menu: Option<ContextMenuHandler>,
     pub actions: Vec<(TypeId, ActionHandler)>,
 }
 
@@ -130,9 +134,13 @@ pub struct Element {
     /// Layout properties given as closures, applied over `layout`.
     pub(crate) layout_bindings: Vec<LayoutBinding>,
     pub(crate) background: Option<Prop<Color>>,
+    pub(crate) material: Option<Prop<Material>>,
     pub(crate) border: Option<Prop<Border>>,
     pub(crate) corners: Option<Prop<Corners>>,
     pub(crate) shadow: Option<Prop<Option<Shadow>>>,
+    pub(crate) opacity: Option<Prop<f32>>,
+    pub(crate) offset: Option<Prop<Point>>,
+    pub(crate) transition: Option<Prop<Option<Transition>>>,
     pub(crate) hidden: Option<Prop<bool>>,
     pub(crate) disabled: Option<Prop<bool>>,
     pub(crate) outline: Option<Prop<Option<Outline>>>,
@@ -172,9 +180,13 @@ impl Element {
             layout,
             layout_bindings: Vec::new(),
             background: None,
+            material: None,
             border: None,
             corners: None,
             shadow: None,
+            opacity: None,
+            offset: None,
+            transition: None,
             hidden: None,
             disabled: None,
             outline: None,

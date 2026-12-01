@@ -2,8 +2,9 @@
 
 use crate::{
     atlas::{ATLAS_SIZE, AtlasKind, GlyphAtlas, Upload},
+    blur,
     images::{self, Cache},
-    instance::{self, Batch, Instance},
+    instance::{self, BackdropJob, Batch, Instance},
     scene::Scene,
 };
 use std::fmt;
@@ -106,7 +107,20 @@ pub struct Renderer {
     no_image: wgpu::BindGroup,
     images: Cache<wgpu::BindGroup>,
     batches: Vec<Batch>,
+    backdrops: Vec<BackdropJob>,
+    /// Made the first time a frame has a translucent surface.
+    blur: Option<Blur>,
     max_image_size: u32,
+}
+
+/// What blurring behind translucent surfaces needs.
+struct Blur {
+    pipeline: wgpu::RenderPipeline,
+    layout: wgpu::BindGroupLayout,
+    sampler: wgpu::Sampler,
+    /// Where frames with translucent surfaces are drawn, so they can be read.
+    frames: blur::Pool<wgpu::Texture>,
+    copies: blur::Pool<wgpu::Texture>,
 }
 
 fn new_instance() -> wgpu::Instance {
@@ -275,6 +289,8 @@ impl Renderer {
             no_image,
             images: Cache::default(),
             batches: Vec::new(),
+            backdrops: Vec::new(),
+            blur: None,
             max_image_size,
         })
     }
@@ -389,7 +405,7 @@ impl Renderer {
         scale: f32,
         clear: Color,
     ) -> wgpu::CommandEncoder {
-        self.prepare(scene, text, scale);
+        self.prepare(scene, text, scale, [width, height]);
         self.queue.write_buffer(
             &self.globals,
             0,
@@ -401,49 +417,235 @@ impl Renderer {
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        {
-            let clear = wgpu::Color {
-                r: f64::from(clear.r * clear.a),
-                g: f64::from(clear.g * clear.a),
-                b: f64::from(clear.b * clear.a),
-                a: f64::from(clear.a),
-            };
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("vitral frame"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(clear),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                ..Default::default()
-            });
-            if !self.instances.is_empty() {
-                pass.set_pipeline(&self.pipeline);
-                pass.set_bind_group(0, &self.bind_group, &[]);
-                pass.set_vertex_buffer(0, self.instance_buffer.slice(..));
-                for batch in &self.batches {
-                    let image = batch
-                        .image
-                        .as_ref()
-                        .and_then(|image| self.images.get(image.id()))
-                        .unwrap_or(&self.no_image);
-                    pass.set_bind_group(1, image, &[]);
-                    // Six vertices, two triangles, for every instance.
-                    pass.draw(0..6, batch.instances.clone());
-                }
-            }
+        let clear = wgpu::Color {
+            r: f64::from(clear.r * clear.a),
+            g: f64::from(clear.g * clear.a),
+            b: f64::from(clear.b * clear.a),
+            a: f64::from(clear.a),
+        };
+        if self.backdrops.is_empty() {
+            let load = wgpu::LoadOp::Clear(clear);
+            self.draw_batches(&mut encoder, view, load, 0..self.batches.len(), None);
+        } else {
+            self.draw_translucent(&mut encoder, view, [width, height], clear);
         }
         encoder
+    }
+
+    /// Draws the batches in `range` in one pass. `behind` is the blurred copy the first of
+    /// them samples, when it is a translucent surface.
+    fn draw_batches(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        view: &wgpu::TextureView,
+        load: wgpu::LoadOp<wgpu::Color>,
+        range: std::ops::Range<usize>,
+        behind: Option<&wgpu::BindGroup>,
+    ) {
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("vitral frame"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        });
+        if self.instances.is_empty() {
+            return;
+        }
+        pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(0, &self.bind_group, &[]);
+        pass.set_vertex_buffer(0, self.instance_buffer.slice(..));
+        for batch in &self.batches[range] {
+            let image = match batch.backdrop {
+                Some(_) => behind.unwrap_or(&self.no_image),
+                None => batch
+                    .image
+                    .as_ref()
+                    .and_then(|image| self.images.get(image.id()))
+                    .unwrap_or(&self.no_image),
+            };
+            pass.set_bind_group(1, image, &[]);
+            // Six vertices, two triangles, for every instance.
+            pass.draw(0..6, batch.instances.clone());
+        }
+    }
+
+    /// Draws a frame with translucent surfaces: into a texture of its own, stopping before
+    /// each surface to blur what is behind it, then copied to `view`.
+    fn draw_translucent(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        view: &wgpu::TextureView,
+        size: [u32; 2],
+        clear: wgpu::Color,
+    ) {
+        let Some(mut blur) = self.blur.take() else {
+            return;
+        };
+        let frame = blur
+            .frames
+            .take(size, || self.target_texture("frame", size));
+        let frame_view = frame.create_view(&Default::default());
+        // The runs of batches between one translucent surface and the next.
+        let mut starts = vec![0];
+        starts.extend(
+            self.batches
+                .iter()
+                .enumerate()
+                .filter(|(index, batch)| *index > 0 && batch.backdrop.is_some())
+                .map(|(index, _)| index),
+        );
+        starts.push(self.batches.len());
+        let mut load = wgpu::LoadOp::Clear(clear);
+        for run in starts.windows(2) {
+            let (start, end) = (run[0], run[1]);
+            let surface = self.batches.get(start).and_then(|batch| batch.backdrop);
+            let behind = surface.and_then(|surface| {
+                let job = self.backdrops[surface];
+                let plan = blur::plan(job.shape, job.clip, job.sigma, size)?;
+                if matches!(load, wgpu::LoadOp::Clear(_)) {
+                    // Nothing was drawn yet; what is behind is the clear color.
+                    self.draw_batches(encoder, &frame_view, load, 0..0, None);
+                    load = wgpu::LoadOp::Load;
+                }
+                Some(self.blurred(encoder, &mut blur, &frame_view, &plan))
+            });
+            self.draw_batches(encoder, &frame_view, load, start..end, behind.as_ref());
+            load = wgpu::LoadOp::Load;
+        }
+        self.blur_pass(encoder, &blur, &frame_view, view, blur::Pass::copy());
+        self.blur = Some(blur);
+    }
+
+    /// The part of the frame a plan copies, blurred, ready for the surface to sample.
+    fn blurred(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        blur: &mut Blur,
+        frame: &wgpu::TextureView,
+        plan: &blur::Plan,
+    ) -> wgpu::BindGroup {
+        let size = plan.size;
+        let first = blur.copies.take(size, || self.target_texture("blur", size));
+        let second = blur.copies.take(size, || self.target_texture("blur", size));
+        let first_view = first.create_view(&Default::default());
+        let second_view = second.create_view(&Default::default());
+        self.blur_pass(encoder, blur, frame, &first_view, blur::Pass::shrink(plan));
+        let across = blur::Pass::blur(plan, [1.0, 0.0]);
+        self.blur_pass(encoder, blur, &first_view, &second_view, across);
+        let down = blur::Pass::blur(plan, [0.0, 1.0]);
+        self.blur_pass(encoder, blur, &second_view, &first_view, down);
+        image_bind_group(
+            &self.device,
+            &self.image_layout,
+            &self.image_sampler,
+            &first,
+        )
+    }
+
+    fn blur_pass(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        blur: &Blur,
+        source: &wgpu::TextureView,
+        target: &wgpu::TextureView,
+        values: blur::Pass,
+    ) {
+        // A buffer for each pass: writes reach the GPU before the commands run, so one
+        // buffer would hold only the last values.
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("blur pass"),
+            size: std::mem::size_of::<blur::Pass>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        self.queue
+            .write_buffer(&buffer, 0, bytemuck::bytes_of(&values));
+        let bindings = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("blur bindings"),
+            layout: &blur.layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: buffer.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(source),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(&blur.sampler),
+                },
+            ],
+        });
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("vitral blur"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        });
+        pass.set_pipeline(&blur.pipeline);
+        pass.set_bind_group(0, &bindings, &[]);
+        pass.draw(0..3, 0..1);
+    }
+
+    /// A texture to draw into and read back in a shader.
+    fn target_texture(&self, label: &str, size: [u32; 2]) -> wgpu::Texture {
+        self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some(label),
+            size: wgpu::Extent3d {
+                width: size[0],
+                height: size[1],
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: self.format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        })
+    }
+
+    /// Fills in where each translucent surface samples its blurred copy, and makes what
+    /// blurring needs the first time.
+    fn prepare_backdrops(&mut self, size: [u32; 2]) {
+        if self.backdrops.is_empty() {
+            return;
+        }
+        for job in &self.backdrops {
+            let plan = blur::plan(job.shape, job.clip, job.sigma, size);
+            if let (Some(plan), Some(instance)) = (plan, self.instances.get_mut(job.instance)) {
+                instance.uv = plan.uv(instance.area);
+            }
+        }
+        if self.blur.is_none() {
+            self.blur = Some(blur_pipeline(&self.device, self.format));
+        }
+        if let Some(blur) = &mut self.blur {
+            blur.frames.begin_frame();
+            blur.copies.begin_frame();
+        }
     }
 
     /// Builds the instances for `scene` and uploads them with any new glyphs. When the atlas
     /// runs out of room, it is emptied and the scene built again, so the glyphs it needs are
     /// placed from scratch.
-    fn prepare(&mut self, scene: &Scene, text: &mut TextSystem, scale: f32) {
+    fn prepare(&mut self, scene: &Scene, text: &mut TextSystem, scale: f32, size: [u32; 2]) {
         self.instances.clear();
         let mut built = instance::build(scene, scale, text, &mut self.atlas, &mut self.instances);
         if built.missing_glyphs > 0 {
@@ -452,6 +654,9 @@ impl Renderer {
             built = instance::build(scene, scale, text, &mut self.atlas, &mut self.instances);
         }
         self.batches = built.batches;
+        self.backdrops = built.backdrops;
+        // Before the instances are uploaded: it completes them.
+        self.prepare_backdrops(size);
         self.prepare_images();
         for upload in self.atlas.take_uploads() {
             self.upload(&upload);
@@ -553,6 +758,90 @@ fn instance_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
         usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     })
+}
+
+pub(crate) const BLUR_SHADER: &str = include_str!("blur.wgsl");
+
+fn blur_pipeline(device: &wgpu::Device, format: wgpu::TextureFormat) -> Blur {
+    let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("blur layout"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 2,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
+        ],
+    });
+    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("vitral blur shader"),
+        source: wgpu::ShaderSource::Wgsl(BLUR_SHADER.into()),
+    });
+    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("blur pipeline layout"),
+        bind_group_layouts: &[Some(&layout)],
+        immediate_size: 0,
+    });
+    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("vitral blur pipeline"),
+        layout: Some(&pipeline_layout),
+        vertex: wgpu::VertexState {
+            module: &shader,
+            entry_point: Some("vs_main"),
+            compilation_options: Default::default(),
+            buffers: &[],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &shader,
+            entry_point: Some("fs_main"),
+            compilation_options: Default::default(),
+            targets: &[Some(wgpu::ColorTargetState {
+                format,
+                blend: None,
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+        }),
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: None,
+        multisample: wgpu::MultisampleState::default(),
+        multiview_mask: None,
+        cache: None,
+    });
+    // Past the edges, the edge is repeated.
+    let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some("blur"),
+        mag_filter: wgpu::FilterMode::Linear,
+        min_filter: wgpu::FilterMode::Linear,
+        ..Default::default()
+    });
+    Blur {
+        pipeline,
+        layout,
+        sampler,
+        frames: Default::default(),
+        copies: Default::default(),
+    }
 }
 
 fn bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
@@ -709,14 +998,16 @@ fn render_pipeline(
 #[cfg(test)]
 mod tests {
     #[test]
-    fn the_shader_parses_and_validates() {
-        let module = wgpu::naga::front::wgsl::parse_str(super::SHADER).expect("the shader parses");
-        wgpu::naga::valid::Validator::new(
-            wgpu::naga::valid::ValidationFlags::all(),
-            wgpu::naga::valid::Capabilities::all(),
-        )
-        .validate(&module)
-        .expect("the shader is valid");
+    fn the_shaders_parse_and_validate() {
+        for shader in [super::SHADER, super::BLUR_SHADER] {
+            let module = wgpu::naga::front::wgsl::parse_str(shader).expect("the shader parses");
+            wgpu::naga::valid::Validator::new(
+                wgpu::naga::valid::ValidationFlags::all(),
+                wgpu::naga::valid::Capabilities::all(),
+            )
+            .validate(&module)
+            .expect("the shader is valid");
+        }
     }
 
     #[test]

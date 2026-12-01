@@ -31,15 +31,19 @@
 mod common;
 mod binding;
 mod button;
+mod dialog;
 mod image;
 mod look;
+mod menu;
 mod number_field;
 mod number_format;
+mod popover;
 mod progress;
 mod range;
 mod select;
 mod slider;
 mod text_field;
+mod toast;
 mod toggle;
 #[cfg(feature = "vitral-look")]
 pub mod vitral_look;
@@ -47,14 +51,23 @@ pub mod vitral_look;
 pub use binding::Binding;
 pub use button::{Button, ButtonParts, Emphasis, button};
 pub use common::ControlState;
+pub use dialog::{Dialog, DialogParts, dialog};
 pub use image::{Image, ImageParts, image};
 pub use look::{Look, Skin, provide_look, use_look};
+pub use menu::{
+    Menu, MenuButton, MenuItem, MenuItemMark, MenuItemParts, MenuParts, MenuSeparatorParts,
+    context_menu, menu_button,
+};
 pub use number_field::{NumberField, NumberFieldParts, number_field};
 pub use number_format::{NumberFormat, NumberValue};
+pub use popover::{Popover, PopoverParts, popover};
 pub use progress::{ProgressBar, ProgressParts, progress_bar};
 pub use select::{Select, SelectListParts, SelectOption, SelectOptionParts, SelectParts, select};
 pub use slider::{Slider, SliderParts, slider};
 pub use text_field::{TextField, TextFieldParts, text_field};
+pub use toast::{
+    Toast, ToastHost, ToastId, ToastKind, ToastParts, ToastStackParts, Toaster, toast_host, toaster,
+};
 pub use toggle::{
     Checkbox, CheckboxParts, Radio, RadioGroup, RadioGroupParts, RadioParts, Switch, SwitchParts,
     checkbox, radio, radio_group, switch,

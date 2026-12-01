@@ -54,7 +54,7 @@ column(content)
 | `spacing` | Oito passos de espaçamento, do mais justo ao mais folgado. |
 | `typography` | Um `TextStyle` por função de texto: destaque, título, cabeçalho, corpo, rótulo, legenda e código. |
 | `elevation` | Uma sombra por nível, de 0 (plano) a 4. |
-| `materials` | Opaco ou translúcido com desfoque, por camada: base, elevada, flutuante e sobreposição. `Material::fallback` dá uma cor opaca para onde a translucidez ainda não é desenhada. |
+| `materials` | Opaco ou translúcido com desfoque, por camada: base, elevada, flutuante e sobreposição. Desenhe um com `Element::material`; `Material::fallback` dá a cor opaca dele. |
 | `motion` | Durações (rápida, normal, lenta, piscar do cursor) e curvas de aceleração (padrão, entrada, saída), todas zero quando o sistema pede menos movimento. |
 
 `StateStyle<T>` guarda um valor por estado de interação para os estilos dos componentes.
@@ -63,7 +63,8 @@ column(content)
 
 `Theme::vitral(variante, modo)` o monta diretamente, e `Theme::from_preferences(variante, &preferencias)` segue as preferências dadas.
 
-- **Variantes:** `Neutral` (opaco em tudo), `Balanced` (translúcido só nas camadas flutuantes e sobreposições) e `Glass` (camadas translúcidas em toda parte). A translucidez é desenhada a partir do estágio 4; até lá, os materiais usam cores opacas.
+- **Variantes:** `Neutral` (opaco em tudo), `Balanced` (translúcido só nas camadas flutuantes e sobreposições) e `Glass` (camadas translúcidas em toda parte, com texto secundário mais forte). O desfoque mostra o que a própria janela desenha atrás de uma superfície; o fundo da janela continua opaco. O alto contraste, e a opção do sistema que reduz a transparência, deixam todos os materiais opacos.
+- O texto e o texto secundário atingem pelo menos 4,5:1 sobre qualquer material translúcido, com qualquer coisa atrás.
 - **Modos:** `Light`, `Dark`, `HighContrastLight` e `HighContrastDark`. O alto contraste é sempre opaco e mantém o seu próprio destaque.
 - As cores de texto atingem um contraste de pelo menos 4,5:1 em todas as superfícies (7:1 no alto contraste); o anel de foco, o destaque e o contorno dos controles (`control_border`), pelo menos 3:1. O texto desabilitado, que a WCAG dispensa, mantém pelo menos 2:1. Uma cor de destaque do sistema é ajustada quando preciso para manter esses contrastes, e o texto sobre ela é preto ou branco, o que for mais legível. As seleções ficam claras o bastante para o texto sobre elas.
 
@@ -71,7 +72,11 @@ column(content)
 
 ## Componentes
 
-Os componentes do Vitral seguem o tema pelas structs de estilo, como `ButtonStyle::from_theme`; veja [visuais próprios](custom-looks.md). Camadas flutuantes, como a lista de um select, usam a cor opaca de reserva do material flutuante do tema.
+Os componentes do Vitral seguem o tema pelas structs de estilo, como `ButtonStyle::from_theme`; veja [visuais próprios](custom-looks.md). Camadas flutuantes, como menus e a lista de um select, usam o material flutuante do tema, e os diálogos usam o material de sobreposição.
+
+```rust
+container(toolbar).material(move || theme.get().materials.get(Layer::Raised))
+```
 
 ## Preferências do sistema
 

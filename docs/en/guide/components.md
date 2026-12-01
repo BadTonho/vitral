@@ -1,6 +1,6 @@
 # Components
 
-`vitral-widgets` has the basic components, re-exported by `vitral` and its prelude. Each has full keyboard and screen reader support, and Vitral's own look in the Neutral and Balanced variants, following the window's theme. [Their looks can be replaced](custom-looks.md) without changing how they behave.
+`vitral-widgets` has the basic components, re-exported by `vitral` and its prelude. Each has full keyboard and screen reader support, and Vitral's own look in the Neutral, Balanced and Glass variants, following the window's theme. [Their looks can be replaced](custom-looks.md) without changing how they behave.
 
 ```rust
 use vitral::prelude::*;
@@ -54,7 +54,7 @@ Drag the thumb or press the track; the pointer is followed even outside the wind
 
 ## Progress bar
 
-`progress_bar(move || done.get())` takes `Option<f64>`: `None` means the amount is unknown, shown as an even pattern along the whole bar. It does not move yet; animation comes in stage 4. `.range(...)` sets the scale, 0 to 1 by default.
+`progress_bar(move || done.get())` takes `Option<f64>`: `None` means the amount is unknown, shown as an even pattern along the whole bar, which does not move. `.range(...)` sets the scale, 0 to 1 by default.
 
 ## Text field
 
@@ -101,6 +101,10 @@ image(bitmap).fit(Fit::Cover).corner_radius(8.0).accessible_label("The cover")
 ```
 
 The application decodes files with the library it chooses and passes RGBA pixels with straight alpha. `.pixel_density(2.0)` is for images made for scaled screens. Name an image after what it shows, or mark it `.decorative()`. Reading image files and SVG comes in stage 5.
+
+## Popovers, menus, dialogs and toasts
+
+See [their guide](menus-and-dialogs.md).
 
 ## Testing
 

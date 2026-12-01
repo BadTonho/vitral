@@ -10,7 +10,8 @@ vitral-platform   ─► App, windows, event loop (winit), clipboard, system pre
   ├─► vitral-a11y     ─► the semantic tree to AccessKit and back
   │
 vitral-view       ─► element tree, builders, input, focus, controls, overlays, editing,
-  │                   lists, semantics
+  │                   lists, semantics, windows and file dialog requests
+  ├─► vitral-animation ─► interpolation, easing, springs, tweens
   ├─► vitral-reactive ─► signals, memos, effects, scopes, context
   ├─► vitral-layout   ─► Flexbox, Grid and scrolling (taffy)
   ├─► vitral-theme    ─► theme tokens, Vitral's theme, system preferences type
@@ -22,7 +23,7 @@ vitral-core       ─► geometry, colors, paint types (used by all, depends on 
 
 Each crate can be used and tested without the ones above it. `vitral-layout`, `vitral-text`, `vitral-theme` and `vitral-reactive` need no window or GPU; `vitral-view` needs neither, which is how `vitral-testing` drives whole interfaces in tests.
 
-Not started yet: `vitral-animation` (stage 4).
+See [animation](animation.md) and [windows and file dialogs](windows.md).
 
 `vitral-widgets` depends only on `vitral-view` and the crates below it: components use the same public primitives other widget crates can use. See [controls and overlays](controls-and-overlays.md) and [accessibility](accessibility.md).
 
@@ -34,7 +35,7 @@ Not started yet: `vitral-animation` (stage 4).
 2. **Change.** A signal changes, usually inside an event handler. The effects reading it store the new value in their element and mark what it needs: a repaint (a color), a new layout (visibility) or a new measurement (text content).
 3. **Schedule.** The reactive runtime calls its change hook; the platform wakes the event loop and asks only the windows whose tree changed to redraw.
 4. **Layout.** `ViewTree::frame` runs layout only if something marked it, measuring text and editors with `vitral-text`. Scroll offsets are applied, and what depends on the layout catches up: scroll handles learn their viewport, virtual lists build the rows now in view, and editors keep their caret visible. This repeats, a few times at most, while it changes the tree.
-5. **Paint.** The tree is walked in order into a `Scene`: per element, its shadow, its box, its text, image or line (or, for an editor, the selection, text, composition underline and caret), then its children, clipped if the element clips, then its scrollbars and its outline. Open overlays are painted after the whole tree. Assistive technologies that are listening then get what changed.
+5. **Paint.** The tree is walked in order into a `Scene`: per element, its shadow, its box, its text, image or line (or, for an editor, the selection, text, composition underline and caret), then its children, clipped if the element clips, then its scrollbars and its outline. Overlays are painted after the whole tree, each modal one after its scrim. Assistive technologies that are listening then get what changed.
 6. **Draw.** The `Renderer` turns the scene into GPU instances at the window's scale and draws them in one pass. See [rendering](rendering.md).
 
 Input goes the other way: the platform converts events to logical pixels and Vitral types, and the tree routes them to handlers, focus, editors, scroll containers and actions. See [input](input.md).

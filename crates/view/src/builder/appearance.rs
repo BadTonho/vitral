@@ -5,11 +5,22 @@ use crate::{
     event::CursorIcon,
     prop::{IntoProp, IntoText},
 };
-use vitral_core::{Border, Color, Corners, Outline, Shadow};
+use vitral_animation::Transition;
+use vitral_core::{Border, Color, Corners, Outline, Point, Shadow};
+use vitral_theme::Material;
 
 impl Element {
     pub fn background(mut self, color: impl IntoProp<Color>) -> Self {
         self.background = Some(color.into_prop());
+        self
+    }
+
+    /// Fills the element with a material of the theme, such as
+    /// `theme.materials.get(Layer::Floating)`, instead of a background. A translucent one
+    /// shows what is drawn behind the element, blurred, with the material's tint over it,
+    /// and its shadow only around it.
+    pub fn material(mut self, material: impl IntoProp<Material>) -> Self {
+        self.material = Some(material.into_prop());
         self
     }
 
@@ -35,6 +46,32 @@ impl Element {
     /// cut it off.
     pub fn outline(mut self, outline: impl IntoProp<Option<Outline>>) -> Self {
         self.outline = Some(outline.into_prop());
+        self
+    }
+
+    /// How solid the element and everything in it is drawn, from 0, invisible, to 1. It
+    /// takes the same space and input either way; hide it to take it away.
+    ///
+    /// Each shape and text fades on its own, so where they overlap, what is below shows
+    /// through what is above.
+    pub fn opacity(mut self, opacity: impl IntoProp<f32>) -> Self {
+        self.opacity = Some(opacity.into_prop());
+        self
+    }
+
+    /// Draws the element and everything in it moved by `offset`, such as a card sliding
+    /// into place. Only the drawing moves: layout and input stay where the element is.
+    pub fn offset(mut self, offset: impl IntoProp<Point>) -> Self {
+        self.offset = Some(offset.into_prop());
+        self
+    }
+
+    /// Moves the element's background, border, corners, shadow, outline, text color,
+    /// opacity and offset to new values instead of jumping, such as between the looks of
+    /// hovered and pressed. The first values are set at once, and with reduced motion so
+    /// is every other.
+    pub fn transition(mut self, transition: impl IntoProp<Option<Transition>>) -> Self {
+        self.transition = Some(transition.into_prop());
         self
     }
 

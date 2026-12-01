@@ -93,7 +93,7 @@ pub fn themes() -> impl View {
         }))
         .padding(10.0)
         .corner_radius(move || Corners::all(theme.get().shape.radii.large))
-        .background(move || theme.get().materials.get(Layer::Floating).fallback())
+        .material(move || theme.get().materials.get(Layer::Floating))
         .shadow(move || theme.get().elevation.shadow(3)),
     ))
     .gap(12.0)

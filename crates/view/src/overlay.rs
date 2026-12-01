@@ -16,7 +16,8 @@ use crate::{
     builder::{Element, View},
     control::ElementRef,
 };
-use vitral_core::{Point, Rect, Size};
+use vitral_animation::Transition;
+use vitral_core::{Color, Point, Rect, Size};
 use vitral_reactive::Signal;
 
 /// The side of its anchor an overlay opens on.
@@ -77,6 +78,30 @@ impl Placement {
     }
 }
 
+/// A corner of the window.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Corner {
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    #[default]
+    BottomRight,
+}
+
+/// Where an overlay goes.
+#[derive(Clone, Default)]
+pub(crate) enum Spot {
+    /// Beside its anchor, as its [`Placement`] says.
+    #[default]
+    Anchored,
+    /// In the middle of the window.
+    Center,
+    /// In a corner of the window.
+    Corner(Corner),
+    /// At a point of the window, such as where a menu was asked for.
+    Point(std::rc::Rc<dyn Fn() -> Point>),
+}
+
 /// What a press outside an overlay does besides closing it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum OutsidePress {
@@ -85,6 +110,9 @@ pub enum OutsidePress {
     Consume,
     /// Also reaches what is under it.
     PassThrough,
+    /// Does not close the overlay. The press is used up when the overlay is modal, and
+    /// reaches what is under it otherwise.
+    Ignore,
 }
 
 /// What Tab does while focus is in an overlay.
@@ -109,6 +137,31 @@ pub enum DismissReason {
     /// The owner was hidden or disabled, or the anchor scrolled out of sight.
     AnchorGone,
 }
+
+/// How an overlay appears and leaves: it fades while sliding out from, and back toward,
+/// the side of its anchor it opens on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OverlayMotion {
+    pub enter: Transition,
+    pub exit: Transition,
+    /// How far it slides, in logical pixels. Zero only fades.
+    pub slide: f32,
+}
+
+impl OverlayMotion {
+    /// Where the overlay starts from, and leaves to, when it opens on `side`.
+    pub(crate) fn away(&self, side: Side) -> Point {
+        let slide = self.slide;
+        match side {
+            Side::Top => Point::new(0.0, slide),
+            Side::Bottom => Point::new(0.0, -slide),
+            Side::Left => Point::new(slide, 0.0),
+            Side::Right => Point::new(-slide, 0.0),
+        }
+    }
+}
+
+pub(crate) type Motion = std::rc::Rc<dyn Fn() -> OverlayMotion>;
 
 pub(crate) type Content = Box<dyn FnMut() -> Element>;
 
@@ -138,6 +191,18 @@ pub(crate) struct OverlayOptions {
     pub tab: OverlayTab,
     pub initial_focus: Option<ElementRef>,
     pub on_dismiss: Option<Box<dyn FnMut(DismissReason)>>,
+    pub motion: Option<Motion>,
+    pub spot: Spot,
+    /// Set for a modal overlay: the color drawn over everything under it.
+    pub scrim: Option<std::rc::Rc<dyn Fn() -> Color>>,
+    /// Drawn above every other overlay, whenever it opened.
+    pub topmost: bool,
+    /// Whether Escape closes it.
+    pub escape: bool,
+    /// Whether the window losing focus closes it.
+    pub close_with_window_focus: bool,
+    /// Whether the first element that can take focus gets it as it opens.
+    pub focus_first: bool,
 }
 
 impl Overlay {
@@ -155,8 +220,72 @@ impl Overlay {
                 tab: OverlayTab::default(),
                 initial_focus: None,
                 on_dismiss: None,
+                motion: None,
+                spot: Spot::Anchored,
+                scrim: None,
+                topmost: false,
+                escape: true,
+                close_with_window_focus: true,
+                focus_first: false,
             },
         }
+    }
+
+    /// Puts the overlay in the middle of the window.
+    pub fn centered(mut self) -> Self {
+        self.options.spot = Spot::Center;
+        self
+    }
+
+    /// Puts the overlay in a corner of the window.
+    pub fn in_corner(mut self, corner: Corner) -> Self {
+        self.options.spot = Spot::Corner(corner);
+        self
+    }
+
+    /// Puts the overlay next to the point `point` returns, in window coordinates, such as
+    /// where the pointer asked for a menu. It is read again at each layout.
+    pub fn at_point(mut self, point: impl Fn() -> Point + 'static) -> Self {
+        self.options.spot = Spot::Point(std::rc::Rc::new(point));
+        self
+    }
+
+    /// Makes the overlay modal: `scrim` is drawn over everything under it, which takes no
+    /// pointer, no focus and is not described to assistive technologies while it is open.
+    /// Tab stays inside, and the window losing focus does not close it. A transparent scrim
+    /// draws nothing.
+    pub fn modal(mut self, scrim: impl Fn() -> Color + 'static) -> Self {
+        self.options.scrim = Some(std::rc::Rc::new(scrim));
+        self.options.tab = OverlayTab::Trap;
+        self.options.close_with_window_focus = false;
+        self
+    }
+
+    /// Keeps the overlay above every other, whenever it opened, such as notifications.
+    pub fn topmost(mut self) -> Self {
+        self.options.topmost = true;
+        self
+    }
+
+    /// Whether Escape closes the overlay; it does by default.
+    pub fn close_on_escape(mut self, close: bool) -> Self {
+        self.options.escape = close;
+        self
+    }
+
+    /// Whether the window losing focus closes the overlay; it does by default, except for
+    /// modal ones.
+    pub fn close_on_window_focus_lost(mut self, close: bool) -> Self {
+        self.options.close_with_window_focus = close;
+        self
+    }
+
+    /// Moves focus to the first element of the content that Tab stops at when the overlay
+    /// opens, or to the content itself when it can take focus. An
+    /// [`Overlay::initial_focus`] element wins over it.
+    pub fn focus_first(mut self) -> Self {
+        self.options.focus_first = true;
+        self
     }
 
     /// Places the overlay next to this element rather than its owner. Presses on the
@@ -193,6 +322,14 @@ impl Overlay {
         self
     }
 
+    /// Animates the overlay as it opens and closes, as `motion` says at that moment. While
+    /// leaving it is only drawn: it takes no input, and focus has already gone back. With
+    /// reduced motion it opens and closes at once.
+    pub fn motion(mut self, motion: impl Fn() -> OverlayMotion + 'static) -> Self {
+        self.options.motion = Some(std::rc::Rc::new(motion));
+        self
+    }
+
     /// Runs when the overlay closes itself. Setting `open` to false does not run it.
     pub fn on_dismiss(mut self, handler: impl FnMut(DismissReason) + 'static) -> Self {
         self.options.on_dismiss = Some(Box::new(handler));
@@ -211,6 +348,35 @@ pub(crate) struct Position {
     /// applying it never changes the choice it comes from.
     pub max: Size,
     pub side: Side,
+}
+
+/// The space kept between a centered overlay, or one in a corner, and the window's edges.
+pub(crate) const SCREEN_MARGIN: f32 = 16.0;
+
+/// Places an overlay of `size` in the middle or a corner of a window of `window`.
+pub(crate) fn place_in_window(size: Size, window: Size, corner: Option<Corner>) -> Position {
+    let max = Size::new(
+        (window.width - 2.0 * SCREEN_MARGIN).max(0.0),
+        (window.height - 2.0 * SCREEN_MARGIN).max(0.0),
+    );
+    let (width, height) = (size.width.min(max.width), size.height.min(max.height));
+    let right = (window.width - SCREEN_MARGIN - width).max(0.0);
+    let bottom = (window.height - SCREEN_MARGIN - height).max(0.0);
+    let origin = match corner {
+        None => Point::new(
+            (window.width - width).max(0.0) / 2.0,
+            (window.height - height).max(0.0) / 2.0,
+        ),
+        Some(Corner::TopLeft) => Point::new(SCREEN_MARGIN, SCREEN_MARGIN),
+        Some(Corner::TopRight) => Point::new(right, SCREEN_MARGIN),
+        Some(Corner::BottomLeft) => Point::new(SCREEN_MARGIN, bottom),
+        Some(Corner::BottomRight) => Point::new(right, bottom),
+    };
+    Position {
+        origin: Point::new(origin.x.round(), origin.y.round()),
+        max,
+        side: Side::Bottom,
+    }
 }
 
 /// Places an overlay of `size` next to `anchor` in a window of `window`.
@@ -366,6 +532,26 @@ mod tests {
                 .x,
             125.0
         );
+    }
+
+    #[test]
+    fn it_goes_to_the_middle_and_the_corners_of_the_window() {
+        let size = Size::new(100.0, 40.0);
+        assert_eq!(
+            place_in_window(size, WINDOW, None).origin,
+            Point::new(150.0, 130.0)
+        );
+        assert_eq!(
+            place_in_window(size, WINDOW, Some(Corner::BottomRight)).origin,
+            Point::new(284.0, 244.0)
+        );
+        assert_eq!(
+            place_in_window(size, WINDOW, Some(Corner::TopLeft)).origin,
+            Point::new(16.0, 16.0)
+        );
+        let large = place_in_window(Size::new(900.0, 900.0), WINDOW, None);
+        assert_eq!(large.origin, Point::new(16.0, 16.0));
+        assert_eq!(large.max, Size::new(368.0, 268.0));
     }
 
     #[test]

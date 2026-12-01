@@ -20,7 +20,8 @@ pub enum Variant {
     /// A neutral base with translucency only on layers that float above the content.
     #[default]
     Balanced,
-    /// Translucent surfaces with blur, layering and depth.
+    /// Translucent surfaces with blur, layering and depth. Secondary text is stronger
+    /// than in the others, so it reads over what shows through.
     Glass,
 }
 
@@ -86,6 +87,9 @@ impl Theme {
     /// Vitral's own theme.
     pub fn vitral(variant: Variant, mode: Mode) -> Self {
         let mut colors = colors(mode);
+        if variant == Variant::Glass && !mode.is_high_contrast() {
+            colors.muted_text = hex(if mode.is_dark() { "#ccd1da" } else { "#383d47" });
+        }
         colors.selection = selection(colors.selection, &colors, mode);
         Self {
             variant,
@@ -127,6 +131,9 @@ impl Theme {
         theme.typography = theme.typography.scaled(preferences.text_scale);
         if preferences.reduce_motion {
             theme.motion = theme.motion.reduced();
+        }
+        if preferences.reduce_transparency {
+            theme.materials = theme.materials.opaque();
         }
         theme
     }
@@ -351,7 +358,9 @@ fn materials(variant: Variant, mode: Mode, colors: &ColorRoles) -> Materials {
         floating: Material::Opaque(colors.raised_surface),
         overlay: Material::Opaque(colors.raised_surface),
     };
-    // High contrast never uses translucency: what shows through would lower the contrast.
+    // The tints are solid enough that text reads over anything behind them, even plain
+    // black or white, which the tests check. High contrast never uses translucency: what
+    // shows through would lower the contrast.
     if mode.is_high_contrast() {
         return opaque;
     }
@@ -361,17 +370,23 @@ fn materials(variant: Variant, mode: Mode, colors: &ColorRoles) -> Materials {
     };
     match variant {
         Variant::Neutral => opaque,
-        Variant::Balanced => Materials {
-            floating: glass(colors.raised_surface, 0.86, 24.0),
-            overlay: glass(colors.raised_surface, 0.9, 32.0),
-            ..opaque
-        },
-        Variant::Glass => Materials {
-            base: glass(colors.surface, 0.78, 40.0),
-            raised: glass(colors.raised_surface, 0.7, 30.0),
-            floating: glass(colors.raised_surface, 0.74, 30.0),
-            overlay: glass(colors.raised_surface, 0.8, 40.0),
-        },
+        Variant::Balanced => {
+            let alpha = if mode.is_dark() { 0.9 } else { 0.92 };
+            Materials {
+                floating: glass(colors.raised_surface, alpha, 24.0),
+                overlay: glass(colors.raised_surface, alpha + 0.02, 32.0),
+                ..opaque
+            }
+        }
+        Variant::Glass => {
+            let alpha = if mode.is_dark() { 0.8 } else { 0.74 };
+            Materials {
+                base: glass(colors.surface, alpha + 0.04, 40.0),
+                raised: glass(colors.raised_surface, alpha, 30.0),
+                floating: glass(colors.raised_surface, alpha + 0.02, 30.0),
+                overlay: glass(colors.raised_surface, alpha + 0.04, 40.0),
+            }
+        }
     }
 }
 
