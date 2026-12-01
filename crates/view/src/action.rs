@@ -229,6 +229,8 @@ impl Keymap {
         });
         add("Alt+Down", |s| KeyBinding::new(s, C::Open));
         add("Escape", |s| KeyBinding::new(s, C::Cancel));
+        add("Shift+F10", |s| KeyBinding::new(s, C::ContextMenu));
+        add("ContextMenu", |s| KeyBinding::new(s, C::ContextMenu));
         add("Shift+Left", |s| KeyBinding::new(s, E::Select(M::Left)));
         add("Shift+Right", |s| KeyBinding::new(s, E::Select(M::Right)));
         add("Shift+Up", |s| KeyBinding::new(s, E::Select(M::Up)));

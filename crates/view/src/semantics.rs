@@ -45,6 +45,32 @@ pub enum Role {
     ProgressIndicator,
     Image,
     ScrollView,
+    /// A list of commands that floats over the interface.
+    Menu,
+    MenuItem,
+    /// A command that turns something on and off.
+    MenuItemCheckBox,
+    /// One of a set of commands of which one is chosen.
+    MenuItemRadio,
+    /// A line between groups, such as in a menu.
+    Separator,
+    /// A box over the interface with its own content; see [`SemanticData::modal`].
+    Dialog,
+    /// A dialog that interrupts to report something that needs an answer.
+    AlertDialog,
+    /// A message that needs attention at once.
+    Alert,
+    /// A message that reports without interrupting.
+    Status,
+}
+
+/// How urgently assistive technologies announce a change in a part of the interface.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Live {
+    /// When they finish what they are saying.
+    Polite,
+    /// At once.
+    Assertive,
 }
 
 impl Role {
@@ -53,7 +79,14 @@ impl Role {
     pub fn is_named_by_content(self) -> bool {
         matches!(
             self,
-            Role::Button | Role::CheckBox | Role::RadioButton | Role::Switch | Role::ListBoxOption
+            Role::Button
+                | Role::CheckBox
+                | Role::RadioButton
+                | Role::Switch
+                | Role::ListBoxOption
+                | Role::MenuItem
+                | Role::MenuItemCheckBox
+                | Role::MenuItemRadio
         )
     }
 
@@ -72,6 +105,9 @@ impl Role {
                 | Role::SpinButton
                 | Role::ComboBox
                 | Role::ListBoxOption
+                | Role::MenuItem
+                | Role::MenuItemCheckBox
+                | Role::MenuItemRadio
         )
     }
 }
@@ -118,6 +154,12 @@ pub struct SemanticData {
     pub expanded: Option<bool>,
     pub invalid: bool,
     pub read_only: bool,
+    /// Whether, while it is shown, nothing else can be used.
+    pub modal: bool,
+    /// Set on what is announced when it appears or changes.
+    pub live: Option<Live>,
+    /// For menu items, the keys that do the same, as the application writes them.
+    pub shortcut: Option<String>,
     pub placeholder: Option<String>,
     pub orientation: Option<Orientation>,
     /// The element's place in its set, counted from one, and the size of the set.
@@ -221,6 +263,22 @@ impl Semantics {
 
     pub fn read_only(self, read_only: impl IntoProp<bool>) -> Self {
         self.with(read_only.into_prop(), |data, value| data.read_only = value)
+    }
+
+    pub fn modal(self, modal: impl IntoProp<bool>) -> Self {
+        self.with(modal.into_prop(), |data, value| data.modal = value)
+    }
+
+    /// Announces the element when it appears or changes.
+    pub fn live(self, live: Live) -> Self {
+        self.with(Prop::Static(live), |data, value| data.live = Some(value))
+    }
+
+    /// The keys that do what a menu item does, as the application writes them.
+    pub fn shortcut(self, shortcut: impl IntoText) -> Self {
+        self.with(shortcut.into_text(), |data, text| {
+            data.shortcut = non_empty(text);
+        })
     }
 
     pub fn placeholder(self, placeholder: impl IntoText) -> Self {

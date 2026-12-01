@@ -1,5 +1,4 @@
-//! Vitral's selects. The open list is opaque until the framework can blur what is behind
-//! floating layers.
+//! Vitral's selects.
 
 use super::style::{HOVER_MIX, PRESSED_MIX, control_height, focus_ring, mix};
 use crate::{
@@ -10,7 +9,7 @@ use vitral_core::{Border, Color, Corners, Edges, Outline, Point, Shadow};
 use vitral_layout::{Align, Length};
 use vitral_reactive::{Memo, memo};
 use vitral_text::TextStyle;
-use vitral_theme::{Layer, StateStyle, Theme, composite};
+use vitral_theme::{Layer, Material, StateStyle, Theme};
 use vitral_view::{CursorIcon, Element, ScrollAxes, container, row, stroke, use_theme};
 
 /// How a select, its list and its options appear.
@@ -27,7 +26,7 @@ pub struct SelectStyle {
     pub min_height: f32,
     pub min_width: f32,
     pub gap: f32,
-    pub list_background: Color,
+    pub list_material: Material,
     pub list_border: Color,
     pub list_radius: f32,
     pub list_padding: Edges,
@@ -48,7 +47,7 @@ impl SelectStyle {
     pub fn from_theme(theme: &Theme) -> Self {
         let colors = &theme.colors;
         let fill = colors.raised_surface;
-        let list = theme.materials.get(Layer::Floating).fallback();
+        let list = theme.materials.get(Layer::Floating);
         let step = |level| theme.spacing.step(level);
         SelectStyle {
             background: StateStyle::new(fill)
@@ -64,15 +63,16 @@ impl SelectStyle {
             min_height: control_height(theme),
             min_width: 160.0,
             gap: step(2),
-            list_background: list,
+            list_material: list,
             list_border: colors.border,
             list_radius: theme.shape.radii.large.min(10.0),
             list_padding: Edges::all(step(1)),
             list_shadow: theme.elevation.shadow(3),
             list_max_height: 320.0,
             option_background: Color::TRANSPARENT,
-            option_highlight: composite(colors.text.with_alpha(HOVER_MIX), list),
-            option_selected: composite(colors.accent.with_alpha(0.14), list),
+            // Over the list, whatever shows through it.
+            option_highlight: colors.text.with_alpha(HOVER_MIX),
+            option_selected: colors.accent.with_alpha(0.14),
             option_radius: theme.shape.radii.small,
             option_padding: Edges::symmetric(step(1), step(2)),
             mark: colors.accent,
@@ -155,7 +155,7 @@ fn draw_list(parts: SelectListParts, style: Style) -> Element {
         .max_height(move || Length::Px(style.with(|style| style.list_max_height)))
         .text_style(move || style.with(|style| style.text_style.clone()))
         .color(move || style.with(|style| style.text.normal))
-        .background(move || style.with(|style| style.list_background))
+        .material(move || style.with(|style| style.list_material))
         .border(move || style.with(|style| Border::new(style.border_width, style.list_border)))
         .corner_radius(move || Corners::all(style.with(|style| style.list_radius)))
         .shadow(move || style.with(|style| style.list_shadow))

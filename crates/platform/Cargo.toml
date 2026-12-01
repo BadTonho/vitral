@@ -10,9 +10,15 @@ readme.workspace = true
 keywords.workspace = true
 categories.workspace = true
 
+[features]
+# The system's file dialogs.
+file-dialogs = ["dep:rfd", "dep:pollster"]
+
 [dependencies]
 accesskit_winit.workspace = true
 arboard.workspace = true
+pollster = { workspace = true, optional = true }
+rfd = { workspace = true, optional = true }
 vitral-a11y.workspace = true
 vitral-core.workspace = true
 vitral-reactive.workspace = true

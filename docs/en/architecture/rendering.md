@@ -7,12 +7,13 @@
 A `Scene` lists primitives in painting order, in logical pixels: later items cover earlier ones.
 
 - **Box:** a rectangle with a background, a radius per corner and an optional border drawn inside its edge.
-- **Shadow:** a soft shadow for a box, with an offset, a blur distance and a spread.
+- **Shadow:** a soft shadow for a box, with an offset, a blur distance and a spread. A *hollow* one is left out under the box itself.
+- **Backdrop:** a translucent surface: what was drawn behind a box, blurred, with a tint over it.
 - **Stroke:** a line through three points with round ends, such as a check mark or an arrow head.
 - **Image:** part of a `Bitmap` stretched over a rectangle, with rounded corners.
 - **Text:** a shaped `TextLayout` from `vitral-text`, a position and a color.
 
-`push_clip` and `pop_clip` clip what is added in between; nested clips intersect. Fully transparent items are left out.
+`push_clip` and `pop_clip` clip what is added in between; nested clips intersect. Fully transparent items are left out. `push_opacity` and `push_offset` fade and move what is added in between; each item fades on its own.
 
 ## One pipeline
 
@@ -25,6 +26,12 @@ Every primitive becomes one instance of the same pipeline: six vertices covering
 Output is premultiplied alpha. Windows use a non-sRGB surface format when available, so colors look exactly as authored, as in other desktop toolkits.
 
 - **Strokes** are the union of two capsule distance fields in one instance, so translucent colors are not blended twice at the joint.
+
+## Translucent surfaces
+
+A frame without a backdrop is drawn straight to its target in one pass. With one, the frame is drawn into a texture of its own: before each backdrop the pass stops, and the part of the frame behind it, a little larger than the surface, is shrunk (by up to 8 times, for large radii) and blurred across and then down with a Gaussian. The surface then samples that copy, with its tint, and drawing goes on. Because each blur reads the frame as it is then, stacked surfaces see the ones under them. The finished frame is copied to the target. Textures are reused from frame to frame, and the blur pipeline is made the first time it is needed. The cost grows with the area and the number of surfaces, hardly with the radius.
+
+A shadow under a translucent surface would darken it, so it is drawn hollow.
 
 ## Images
 
@@ -45,4 +52,4 @@ Scenes are in logical pixels and the renderer multiplies by the window's scale f
 
 ## Tests
 
-`vitral-render` checks the instance data without a GPU, validates the shader with `naga`, and draws real scenes into images to check pixels: rounded corners, borders, clipping, scale, shadow falloff and text color. Without an adapter those drawing tests print `SKIPPED`; with `VITRAL_REQUIRE_GPU` set they fail instead, and CI sets it on Windows and Linux.
+`vitral-render` checks the instance data without a GPU, validates the shaders with `naga`, and draws real scenes into images to check pixels: rounded corners, borders, clipping, scale, shadow falloff, text color, opacity and blur. Without an adapter those drawing tests print `SKIPPED`; with `VITRAL_REQUIRE_GPU` set they fail instead, and CI sets it on Windows and Linux.

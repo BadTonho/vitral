@@ -1,6 +1,6 @@
-//! Vitral's own look, in its Neutral and Balanced variants. Floating layers are opaque
-//! until the framework can blur what is behind them, so the Glass variant shows the same
-//! components with opaque surfaces for now.
+//! Vitral's own look, in its Neutral, Balanced and Glass variants. What floats over the
+//! interface uses the theme's materials: translucent, with what is behind blurred, where
+//! the variant says so.
 //!
 //! Each component's appearance in each state comes from a plain style value, such as
 //! [`ButtonStyle`], built from the theme. To adjust one, build it, change it and pass it to
@@ -19,6 +19,7 @@
 mod button;
 mod field;
 mod image;
+mod layer;
 mod range;
 mod select;
 mod style;
@@ -27,6 +28,11 @@ mod toggle;
 pub use button::{ButtonStyle, button, button_with};
 pub use field::{FieldStyle, number_field, number_field_with, text_field, text_field_with};
 pub use image::image;
+pub use layer::{
+    DialogStyle, MenuStyle, PanelStyle, ToastStyle, dialog, dialog_with, layer_motion, menu,
+    menu_item, menu_item_with, menu_separator, menu_with, popover, popover_with, scrim, toast,
+    toast_stack, toast_with,
+};
 pub use range::{ProgressStyle, SliderStyle, progress_bar, progress_bar_with, slider, slider_with};
 pub use select::{
     SelectStyle, select, select_list, select_list_with, select_option, select_option_with,

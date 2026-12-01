@@ -4,7 +4,7 @@ use super::{
     ElementId, control, editor,
     focus::move_focus,
     node::{Inner, Node, Shared, set_later, settle},
-    overlay,
+    overlay, pointer,
 };
 use crate::{
     action::{AnyAction, EditAction, FocusAction, KeyBinding, ScrollAction},
@@ -199,6 +199,11 @@ pub(crate) fn dispatch(tree: &Shared, action: &AnyAction) -> bool {
         if call_action_handler(tree, id, type_id, action) {
             return true;
         }
+        if action.downcast_ref::<ControlAction>() == Some(&ControlAction::ContextMenu)
+            && keyboard_context_menu(tree, id)
+        {
+            return true;
+        }
         if let Some(&command) = action.downcast_ref::<ControlAction>() {
             let key = tree.borrow().shortcut_key.clone();
             let event = ControlEvent::Command {
@@ -229,6 +234,19 @@ pub(crate) fn dispatch(tree: &Shared, action: &AnyAction) -> bool {
     // A cancel nothing else uses closes what floats on top.
     action.downcast_ref::<ControlAction>() == Some(&ControlAction::Cancel)
         && overlay::dismiss_top(tree, DismissReason::Escape)
+}
+
+/// A context menu asked for with the keyboard shows by the element that has focus.
+fn keyboard_context_menu(tree: &Shared, id: ElementId) -> bool {
+    let position = {
+        let inner = tree.borrow();
+        let focused = inner.focused.unwrap_or(id);
+        inner
+            .layout
+            .rect(focused)
+            .map(|rect| Point::new(rect.origin.x, rect.bottom()))
+    };
+    position.is_some_and(|position| pointer::context_menu(tree, &[id], position))
 }
 
 fn call_action_handler(tree: &Shared, id: ElementId, type_id: TypeId, action: &AnyAction) -> bool {

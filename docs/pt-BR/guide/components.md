@@ -1,6 +1,6 @@
 # Componentes
 
-O `vitral-widgets` tem os componentes básicos, reexportados pelo `vitral` e pelo seu prelude. Cada um tem suporte completo a teclado e leitores de tela e o visual do próprio Vitral nas variantes Neutra e Equilibrada, seguindo o tema da janela. [Os visuais podem ser trocados](custom-looks.md) sem mudar o comportamento.
+O `vitral-widgets` tem os componentes básicos, reexportados pelo `vitral` e pelo seu prelude. Cada um tem suporte completo a teclado e leitores de tela e o visual do próprio Vitral nas variantes Neutra, Equilibrada e Vidro, seguindo o tema da janela. [Os visuais podem ser trocados](custom-looks.md) sem mudar o comportamento.
 
 ```rust
 use vitral::prelude::*;
@@ -54,7 +54,7 @@ Arraste o botão deslizante ou pressione o trilho; o ponteiro é acompanhado mes
 
 ## Barra de progresso
 
-`progress_bar(move || feito.get())` recebe `Option<f64>`: `None` significa quantidade desconhecida, mostrada como um padrão uniforme ao longo da barra toda. Ele ainda não se move; a animação vem no estágio 4. `.range(...)` define a escala, de 0 a 1 por padrão.
+`progress_bar(move || feito.get())` recebe `Option<f64>`: `None` significa quantidade desconhecida, mostrada como um padrão uniforme ao longo da barra toda, que não se move. `.range(...)` define a escala, de 0 a 1 por padrão.
 
 ## Campo de texto
 
@@ -101,6 +101,10 @@ image(bitmap).fit(Fit::Cover).corner_radius(8.0).accessible_label("A capa")
 ```
 
 A aplicação decodifica os arquivos com a biblioteca que escolher e entrega pixels RGBA com alfa direto. `.pixel_density(2.0)` é para imagens feitas para telas com escala. Dê à imagem um nome sobre o que ela mostra, ou marque-a como `.decorative()`. Ler arquivos de imagem e SVG vem no estágio 5.
+
+## Popovers, menus, diálogos e toasts
+
+Veja [o guia deles](menus-and-dialogs.md).
 
 ## Testes
 

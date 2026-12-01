@@ -1,8 +1,13 @@
 //! The elements of a live tree and the state the tree keeps between events.
 
-use super::{ElementId, ViewError, overlay::OverlayState};
+use super::{
+    ElementId, ViewError,
+    animation::{Closing, Track},
+    overlay::OverlayState,
+};
 use crate::{
     action::Keymap,
+    animation::Timeline,
     builder::{
         Fit, FocusOptions, Handlers, InputHandlers, ScrollAxes, TextHandler, TextStyleParts,
     },
@@ -14,12 +19,13 @@ use crate::{
 };
 use slotmap::SlotMap;
 use std::{cell::RefCell, rc::Rc, time::Duration};
+use vitral_animation::Transition;
 use vitral_core::{Bitmap, Color, Outline, Point, Shadow, Size};
 use vitral_layout::{Display, LayoutStyle, LayoutTree};
 use vitral_reactive::Signal;
 use vitral_render::BoxPaint;
 use vitral_text::{EditBuffer, TextStyle, TextSystem};
-use vitral_theme::{InteractionState, Theme};
+use vitral_theme::{InteractionState, Material, Theme};
 
 pub(crate) type Shared = Rc<RefCell<Inner>>;
 pub(crate) type SharedTextHandler = Rc<RefCell<TextHandler>>;
@@ -106,8 +112,15 @@ pub(crate) struct Node {
     pub hidden: bool,
     pub disabled: bool,
     pub paint: BoxPaint,
+    /// A translucent material is drawn in place of the background.
+    pub material: Option<Material>,
     pub shadow: Option<Shadow>,
     pub outline: Option<Outline>,
+    pub opacity: f32,
+    /// How far the element is drawn from where it is laid out.
+    pub offset: Point,
+    /// How its properties move to new values.
+    pub transition: Option<Transition>,
     /// The color of this element's text, passed on to the elements inside it.
     pub color: Option<Color>,
     /// What the style of this element's text is made of.
@@ -236,6 +249,11 @@ pub(crate) struct Inner {
     pub nodes: SlotMap<ElementId, Node>,
     /// The roots of the open overlays, the topmost last.
     pub overlays: Vec<ElementId>,
+    /// The overlays animating away.
+    pub closing: Vec<Closing>,
+    /// The element properties on their way to new values.
+    pub tracks: Vec<Track>,
+    pub timeline: Rc<Timeline>,
     /// The button whose release is ignored because its press only closed an overlay.
     pub swallowed: Option<MouseButton>,
     /// An element to scroll into view after the next layout.

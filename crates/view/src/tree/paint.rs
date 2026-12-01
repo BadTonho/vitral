@@ -7,6 +7,7 @@ use super::{
 use crate::builder::Fit;
 use vitral_core::{Border, Color, Corners, Point, Rect, Size};
 use vitral_render::{BoxPaint, Scene};
+use vitral_theme::Material;
 
 /// Space between a scrollbar thumb and the edges of its container.
 const SCROLLBAR_MARGIN: f32 = 2.0;
@@ -153,11 +154,38 @@ impl Inner {
         let Some(rect) = self.layout.rect(id) else {
             return;
         };
-        if node.hidden {
+        if node.hidden || node.opacity <= 0.0 {
             return;
         }
+        let faded = node.opacity < 1.0;
+        let moved = node.offset != Point::default();
+        if faded {
+            scene.push_opacity(node.opacity);
+        }
+        if moved {
+            scene.push_offset(node.offset);
+        }
+        // What the box is filled with: a material stands for the background.
+        let mut paint = node.paint;
+        let translucent = match node.material {
+            Some(Material::Opaque(color)) => {
+                paint.background = color;
+                None
+            }
+            Some(Material::Translucent { tint, blur }) => {
+                paint.background = Color::TRANSPARENT;
+                Some((tint, blur))
+            }
+            None => None,
+        };
         if let Some(shadow) = node.shadow {
-            scene.draw_shadow(rect, node.paint.corners, shadow);
+            match translucent {
+                Some(_) => scene.draw_hollow_shadow(rect, paint.corners, shadow),
+                None => scene.draw_shadow(rect, paint.corners, shadow),
+            }
+        }
+        if let Some((tint, blur)) = translucent {
+            scene.draw_backdrop(rect, paint.corners, blur, tint);
         }
         // An image covers its background; its border is drawn over it.
         let over_image = matches!(node.kind, NodeKind::Image(_)) && node.paint.border.is_visible();
@@ -166,11 +194,11 @@ impl Inner {
                 rect,
                 BoxPaint {
                     border: Border::default(),
-                    ..node.paint
+                    ..paint
                 },
             );
         } else {
-            scene.draw_box(rect, node.paint);
+            scene.draw_box(rect, paint);
         }
         let color = node.color.or(inherited);
         let text_color = color.unwrap_or(self.theme.colors.text);
@@ -209,7 +237,7 @@ impl Inner {
                 rect,
                 BoxPaint {
                     background: Color::TRANSPARENT,
-                    ..node.paint
+                    ..paint
                 },
             );
         }
@@ -267,6 +295,12 @@ impl Inner {
                     ..BoxPaint::default()
                 },
             );
+        }
+        if moved {
+            scene.pop_offset();
+        }
+        if faded {
+            scene.pop_opacity();
         }
     }
 }

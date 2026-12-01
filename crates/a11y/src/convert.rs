@@ -26,6 +26,16 @@ fn role(role: Role) -> AccessRole {
         Role::ProgressIndicator => AccessRole::ProgressIndicator,
         Role::Image => AccessRole::Image,
         Role::ScrollView => AccessRole::ScrollView,
+        Role::Menu => AccessRole::Menu,
+        Role::MenuItem => AccessRole::MenuItem,
+        Role::MenuItemCheckBox => AccessRole::MenuItemCheckBox,
+        Role::MenuItemRadio => AccessRole::MenuItemRadio,
+        // AccessKit has no separator of its own for menus; a splitter is one.
+        Role::Separator => AccessRole::Splitter,
+        Role::Dialog => AccessRole::Dialog,
+        Role::AlertDialog => AccessRole::AlertDialog,
+        Role::Alert => AccessRole::Alert,
+        Role::Status => AccessRole::Status,
         // Roles added later are groups until they are mapped here.
         _ => AccessRole::Group,
     }
@@ -92,6 +102,18 @@ pub(crate) fn node(semantic: &SemanticNode, present: &HashMap<NodeId, ElementId>
     }
     if data.read_only {
         node.set_read_only();
+    }
+    if data.modal {
+        node.set_modal();
+    }
+    if let Some(live) = data.live {
+        node.set_live(match live {
+            vitral_view::Live::Polite => accesskit::Live::Polite,
+            vitral_view::Live::Assertive => accesskit::Live::Assertive,
+        });
+    }
+    if let Some(shortcut) = &data.shortcut {
+        node.set_keyboard_shortcut(shortcut.clone());
     }
     if let Some(orientation) = data.orientation {
         node.set_orientation(match orientation {

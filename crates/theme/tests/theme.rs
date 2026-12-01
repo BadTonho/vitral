@@ -1,8 +1,8 @@
 use vitral_core::Color;
 use vitral_text::FontFamily;
 use vitral_theme::{
-    ColorScheme, Layer, Mode, SystemPreferences, TextRole, Theme, Variant, contrast_problems,
-    contrast_ratio,
+    ColorScheme, Layer, Material, Mode, SystemPreferences, TextRole, Theme, Variant, composite,
+    contrast_problems, contrast_ratio,
 };
 
 const VARIANTS: [Variant; 3] = [Variant::Neutral, Variant::Balanced, Variant::Glass];
@@ -57,6 +57,50 @@ fn variants_differ_in_materials_and_high_contrast_is_always_opaque() {
 }
 
 #[test]
+fn text_reads_on_translucent_surfaces_whatever_is_behind_them() {
+    for variant in VARIANTS {
+        for mode in MODES {
+            let theme = Theme::vitral(variant, mode);
+            for layer in [Layer::Base, Layer::Raised, Layer::Floating, Layer::Overlay] {
+                let Material::Translucent { tint, blur } = theme.materials.get(layer) else {
+                    continue;
+                };
+                assert!(blur > 0.0);
+                // Blurring only averages what is behind, so black and white bound it.
+                for behind in [Color::BLACK, Color::WHITE] {
+                    let surface = composite(tint, behind);
+                    for (name, text) in [
+                        ("text", theme.colors.text),
+                        ("muted text", theme.colors.muted_text),
+                    ] {
+                        let ratio = contrast_ratio(text, surface);
+                        assert!(
+                            ratio >= 4.5,
+                            "{variant:?} {mode:?} {layer:?} {name} over {behind:?}: {ratio}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn reduced_transparency_makes_every_surface_opaque() {
+    let preferences = SystemPreferences {
+        reduce_transparency: true,
+        ..SystemPreferences::default()
+    };
+    let theme = Theme::from_preferences(Variant::Glass, &preferences);
+    let plain = Theme::vitral(Variant::Glass, Mode::Light);
+    for layer in [Layer::Base, Layer::Raised, Layer::Floating, Layer::Overlay] {
+        let material = theme.materials.get(layer);
+        assert!(!material.is_translucent());
+        assert_eq!(material.fallback(), plain.materials.get(layer).fallback());
+    }
+}
+
+#[test]
 fn preferences_choose_the_mode_font_size_and_motion() {
     let preferences = SystemPreferences {
         color_scheme: ColorScheme::Dark,
@@ -65,6 +109,7 @@ fn preferences_choose_the_mode_font_size_and_motion() {
         text_scale: 1.5,
         high_contrast: false,
         reduce_motion: true,
+        reduce_transparency: false,
     };
     let theme = Theme::from_preferences(Variant::Glass, &preferences);
     let plain = Theme::vitral(Variant::Glass, Mode::Dark);

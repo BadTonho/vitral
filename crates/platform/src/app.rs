@@ -1,11 +1,13 @@
 //! The application: what it opens and how it is set up.
 
-use crate::{preferences::PreferencesError, runner::Runner, window::WindowOptions};
+use crate::{preferences::PreferencesError, runner::Runner};
 use std::{cell::RefCell, fmt, rc::Rc, sync::Arc};
 use vitral_reactive::ReactiveError;
 use vitral_render::RenderError;
 use vitral_text::TextSystem;
-use vitral_view::{Element, IntoShortcut, Keymap, ThemeChoice, View, ViewError};
+use vitral_view::{
+    Element, FileDialogError, IntoShortcut, Keymap, ThemeChoice, View, ViewError, WindowOptions,
+};
 use winit::event_loop::EventLoop;
 
 /// Why the application stopped, a window could not open, or something did not work.
@@ -24,6 +26,8 @@ pub enum Error {
     View(ViewError),
     /// The system preferences could not be read; defaults are used.
     Preferences(PreferencesError),
+    /// A file dialog could not be shown. The interface that asked is told too.
+    FileDialog(FileDialogError),
 }
 
 impl fmt::Display for Error {
@@ -35,6 +39,7 @@ impl fmt::Display for Error {
             Error::Reactive(error) => error.fmt(f),
             Error::View(error) => error.fmt(f),
             Error::Preferences(error) => error.fmt(f),
+            Error::FileDialog(error) => error.fmt(f),
         }
     }
 }

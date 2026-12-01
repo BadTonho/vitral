@@ -54,7 +54,7 @@ column(content)
 | `spacing` | Eight spacing steps, from tight to loose. |
 | `typography` | A `TextStyle` per text role: display, title, heading, body, label, caption and code. |
 | `elevation` | A shadow per level, from 0 (flat) to 4. |
-| `materials` | Opaque or translucent with blur, per layer: base, raised, floating and overlay. `Material::fallback` gives an opaque color for where translucency is not drawn yet. |
+| `materials` | Opaque or translucent with blur, per layer: base, raised, floating and overlay. Draw one with `Element::material`; `Material::fallback` gives its opaque color. |
 | `motion` | Durations (fast, normal, slow, caret blink) and easing curves (standard, enter, exit), all zero when the system asks to reduce motion. |
 
 `StateStyle<T>` holds a value per interaction state for component styles.
@@ -63,7 +63,8 @@ column(content)
 
 `Theme::vitral(variant, mode)` builds it directly, and `Theme::from_preferences(variant, &preferences)` follows the given preferences.
 
-- **Variants:** `Neutral` (opaque everywhere), `Balanced` (translucent only on floating layers and overlays) and `Glass` (translucent layers throughout). Translucency is drawn from stage 4; until then materials fall back to opaque colors.
+- **Variants:** `Neutral` (opaque everywhere), `Balanced` (translucent only on floating layers and overlays) and `Glass` (translucent layers throughout, with stronger secondary text). The blur shows what the window itself draws behind a surface; the window's own background stays opaque. High contrast, and the system setting that reduces transparency, make every material opaque.
+- Text and secondary text reach at least 4.5:1 on every translucent material, over anything behind it.
 - **Modes:** `Light`, `Dark`, `HighContrastLight` and `HighContrastDark`. High contrast is always opaque and keeps its own accent.
 - Text colors reach a contrast ratio of at least 4.5:1 on every surface (7:1 in high contrast); the focus ring, the accent and the outlines of controls (`control_border`) at least 3:1. Disabled text, which WCAG exempts, keeps at least 2:1. A system accent color is adjusted when needed to keep these ratios, and the text on it is black or white, whichever reads better. Selection highlights are kept light enough for the text over them.
 
@@ -71,7 +72,11 @@ column(content)
 
 ## Components
 
-Vitral's components follow the theme through their style values, such as `ButtonStyle::from_theme`; see [custom looks](custom-looks.md). Floating layers, such as a select's list, use the opaque fallback of the theme's floating material.
+Vitral's components follow the theme through their style values, such as `ButtonStyle::from_theme`; see [custom looks](custom-looks.md). Floating layers, such as menus and a select's list, use the theme's floating material, and dialogs the overlay material.
+
+```rust
+container(toolbar).material(move || theme.get().materials.get(Layer::Raised))
+```
 
 ## System preferences
 

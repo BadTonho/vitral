@@ -99,6 +99,11 @@ fn premultiply(color: vec4<f32>) -> vec4<f32> {
 
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+    // Premultiplied, so the opacity scales every channel.
+    return shade(in) * in.params.w;
+}
+
+fn shade(in: VsOut) -> vec4<f32> {
     let p = in.pixel;
     if (p.x < in.clip.x || p.y < in.clip.y || p.x >= in.clip.z || p.y >= in.clip.w) {
         discard;
@@ -109,6 +114,16 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     // Premultiplied, and sampled at the level the instance picked.
     let image = textureSampleLevel(image_texture, image_sampler, in.uv, in.params.z);
     let kind = in.params.x;
+
+    if (kind > 5.5) {
+        // A translucent surface: the blurred copy of what is behind, with the tint over
+        // it, in the box's shape.
+        let half_size = in.shape.zw * 0.5;
+        let edge = rounded_box_distance(p - (in.shape.xy + half_size), half_size, in.radii);
+        let behind = textureSampleLevel(image_texture, image_sampler, in.uv, 0.0);
+        let surface = premultiply(in.color) + behind * (1.0 - in.color.a);
+        return surface * clamp(0.5 - edge, 0.0, 1.0);
+    }
 
     if (kind > 4.5) {
         // An image, with the box's rounded corners. Past its edges, nothing.
@@ -139,7 +154,14 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     if (kind > 0.5) {
         // Shadow: a Gaussian-blurred box, exact along straight edges.
         let sigma = max(in.params.z, 0.0001);
-        let alpha = 0.5 * (1.0 - erf(distance / (sigma * 1.41421356)));
+        var alpha = 0.5 * (1.0 - erf(distance / (sigma * 1.41421356)));
+        if (in.params.y > 0.5) {
+            // Hollow: nothing under the box casting it.
+            let own_half = in.border_color.zw * 0.5;
+            let own = rounded_box_distance(
+                p - (in.border_color.xy + own_half), own_half, in.radii);
+            alpha *= clamp(0.5 + own, 0.0, 1.0);
+        }
         return premultiply(in.color) * alpha;
     }
 

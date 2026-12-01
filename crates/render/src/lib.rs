@@ -10,6 +10,7 @@
 //! same scene is sharp on every screen.
 
 mod atlas;
+mod blur;
 mod gpu;
 mod images;
 mod instance;

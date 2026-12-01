@@ -218,8 +218,28 @@ impl Inner {
                 text: None,
             });
             let mut children = Vec::new();
-            for &child in &node.children {
-                self.collect_semantics(child, false, false, &mut children, &mut nodes);
+            match self.overlays_above_modal() {
+                // Only a modal overlay, and what is above it, can be used while it is open.
+                Some(above) => {
+                    for &overlay in above {
+                        let disabled = self.is_disabled(overlay);
+                        self.collect_semantics(overlay, disabled, false, &mut children, &mut nodes);
+                    }
+                    let mut seen = std::collections::HashSet::new();
+                    // One nested in another is listed under it only.
+                    let nested: Vec<ElementId> = nodes
+                        .iter()
+                        .flat_map(|node| node.children.iter().copied())
+                        .collect();
+                    children.retain(|child| !nested.contains(child) && seen.insert(*child));
+                    let mut listed = std::collections::HashSet::new();
+                    nodes.retain(|node| listed.insert(node.id));
+                }
+                None => {
+                    for &child in &node.children {
+                        self.collect_semantics(child, false, false, &mut children, &mut nodes);
+                    }
+                }
             }
             nodes[0].children = children;
         }
@@ -271,7 +291,7 @@ pub(crate) fn perform(tree: &Shared, id: ElementId, action: &SemanticAction) -> 
         let Some(node) = inner.nodes.get(id) else {
             return false;
         };
-        if !inner.is_shown(id) {
+        if !inner.is_shown(id) || inner.is_closing(id) || inner.is_behind_modal(id) {
             return false;
         }
         // Looking at a disabled element is fine; changing it is not.

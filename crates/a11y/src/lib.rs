@@ -41,6 +41,11 @@ impl AccessibilityTree {
         }
     }
 
+    /// Renames the window; the next update says so.
+    pub fn set_title(&mut self, title: impl Into<String>) {
+        self.title = title.into();
+    }
+
     /// Everything, as assistive technologies need when they start asking. `scale` is the
     /// window's physical pixels per logical pixel.
     pub fn full_update(&mut self, tree: &SemanticTree, scale: f64) -> TreeUpdate {

@@ -11,12 +11,14 @@ Execute na pasta do framework:
 ```sh
 cargo build --workspace
 cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace --all-features
 cargo test -p vitral-widgets --no-default-features
 ```
 
 `cargo test --workspace` inclui duas verificações do workspace. `vitral_workspace_is_self_contained` falha quando alguma crate tem uma dependência `path` fora deste repositório. `published_crates_ship_the_license_files` falha quando uma crate publicável não tem `LICENSE-MIT` ou `LICENSE-APACHE`, ou quando as cópias dela diferem das que estão na raiz: o Cargo só empacota arquivos de dentro da pasta da crate, então cada crate publicada mantém a própria cópia. Os testes precisam do `cargo` disponível, o que sempre acontece quando eles rodam pelo Cargo.
+
+`--all-features` inclui os diálogos de arquivo, que são opcionais; compile também o `vitral` sem ela depois de mudá-los.
 
 ## Testes de GPU
 
@@ -40,6 +42,7 @@ cargo run -p vitral --example preferences
 cargo run -p vitral --example order_form
 cargo run -p vitral --example dashboard
 cargo run -p vitral --example custom_look
+cargo run -p vitral --example photo_library --features file-dialogs
 ```
 
 Coisas que os testes não cobrem e que vale experimentar à mão: digitar com um método de entrada (por exemplo, japonês, também em campos de senha e numéricos), a área de transferência do sistema com outras aplicações, e mudar o modo escuro, a cor de destaque, o alto contraste ou o tamanho do texto nas configurações do sistema com um exemplo aberto. Depois de mudanças nos componentes, use a `gallery` só com o teclado, nas escalas de 100%, 150% e 200%, com um leitor de tela, e abra um select perto de cada borda da janela.

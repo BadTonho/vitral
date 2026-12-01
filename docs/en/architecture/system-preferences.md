@@ -10,6 +10,7 @@
 | Text scale | `UISettings.TextScaleFactor` | GNOME `text-scaling-factor` | Not available; always 1 |
 | High contrast | `AccessibilitySettings.HighContrast` | Portal `contrast` | Increase contrast |
 | Reduce motion | `UISettings.AnimationsEnabled` | Portal `reduced-motion`, GNOME `enable-animations` or KDE `AnimationDurationFactor` | Reduce motion |
+| Reduce transparency | `UISettings.AdvancedEffectsEnabled` | Not available; always off | Reduce transparency |
 
 On Linux, everything comes from the XDG desktop portal's settings interface, which GNOME, KDE and other desktops provide; the portal's own `org.freedesktop.appearance` values win over the desktop-specific ones.
 

@@ -9,6 +9,7 @@
 //! The work is split by topic: `build.rs` (elements to nodes), `layout.rs`, `paint.rs`,
 //! `pointer.rs`, `keyboard.rs` (keys, shortcuts and actions), `focus.rs` and `editor.rs`.
 
+mod animation;
 mod build;
 mod control;
 mod editor;
@@ -28,12 +29,14 @@ pub(crate) use node::Shared;
 
 use crate::{
     action::Keymap,
+    animation::{Timeline, TimelineContext},
     event::{CursorIcon, KeyEvent, Modifiers, MouseButton, ScrollDelta},
     overlay::DismissReason,
     semantics::{SemanticAction, SemanticTree},
     services::{Clipboard, ClipboardError, ClipboardHandle, Clock, MemoryClipboard, SystemClock},
     shortcut::{ParseShortcutError, Platform},
     theming::{ThemeChoice, ThemeContext},
+    windows::{WindowContext, WindowHub, WindowKey},
 };
 use node::{ClickTracker, Inner, NodeKind, settle};
 use slotmap::{SlotMap, new_key_type};
@@ -41,7 +44,7 @@ use std::{cell::RefCell, fmt, ops::Range, rc::Rc, time::Duration};
 use vitral_core::{Point, Rect, Size};
 use vitral_layout::{LayoutStyle, LayoutTree, Length};
 use vitral_reactive::{Scope, Signal, effect, provide_context};
-use vitral_render::Scene;
+use vitral_render::{BoxPaint, Scene};
 use vitral_text::{Selection, TextSystem};
 use vitral_theme::{SystemPreferences, Theme};
 
@@ -106,6 +109,9 @@ pub struct TreeOptions {
     /// [`Keymap::platform_defaults`] for `platform`.
     pub default_keymap: Option<Keymap>,
     pub platform: Platform,
+    /// The application's windows and which of them this tree shows. Without it, the
+    /// interface cannot open windows or file dialogs.
+    pub window: Option<(WindowHub, WindowKey)>,
 }
 
 impl Default for TreeOptions {
@@ -119,6 +125,7 @@ impl Default for TreeOptions {
             keymap: Keymap::new(),
             default_keymap: None,
             platform: Platform::current(),
+            window: None,
         }
     }
 }
@@ -150,10 +157,17 @@ impl ViewTree {
             keymap,
             default_keymap,
             platform,
+            window,
         } = options;
         let clipboard = clipboard.unwrap_or_else(|| Rc::new(MemoryClipboard::new()));
         let scope = Scope::new();
+        let clock: Rc<dyn Clock> = clock.unwrap_or_else(|| Rc::new(SystemClock::new()));
+        let timeline = Timeline::new(clock.clone());
         let (inner, root) = scope.run(|| {
+            provide_context(TimelineContext(timeline.clone()));
+            if let Some((hub, window)) = window {
+                provide_context(WindowContext { hub, window });
+            }
             let themes = ThemeContext::new(theme, preferences);
             provide_context(themes);
             provide_context(ClipboardHandle(clipboard.clone()));
@@ -162,6 +176,9 @@ impl ViewTree {
             let inner: Shared = Rc::new(RefCell::new(Inner {
                 nodes: SlotMap::with_key(),
                 overlays: Vec::new(),
+                closing: Vec::new(),
+                tracks: Vec::new(),
+                timeline: timeline.clone(),
                 swallowed: None,
                 reveal_focus: None,
                 layout: LayoutTree::new(),
@@ -185,7 +202,7 @@ impl ViewTree {
                 shortcut_key: None,
                 theme: themes.theme.get_untracked(),
                 themes,
-                clock: clock.unwrap_or_else(|| Rc::new(SystemClock::new())),
+                clock,
                 clipboard,
                 deferred: Vec::new(),
                 errors,
@@ -198,6 +215,8 @@ impl ViewTree {
                 let theme = themes.theme.get();
                 if let Some(inner) = weak.upgrade() {
                     let mut inner = inner.borrow_mut();
+                    // Without motion, the theme's own transitions take no time.
+                    inner.timeline.reduced.set(theme.motion.normal.is_zero());
                     inner.theme = theme;
                     inner.needs_paint = true;
                     // Text sizes and fonts may have changed with it.
@@ -246,7 +265,10 @@ impl ViewTree {
     /// Whether something changed since the last [`ViewTree::frame`].
     pub fn needs_frame(&self) -> bool {
         let inner = self.inner.borrow();
-        inner.needs_layout || inner.needs_paint
+        inner.needs_layout
+            || inner.needs_paint
+            || !inner.tracks.is_empty()
+            || inner.timeline.is_due()
     }
 
     /// Lays out the tree in a window of `size` logical pixels, if anything changed.
@@ -262,8 +284,17 @@ impl ViewTree {
         if let Some(root) = inner.root {
             inner.paint(root, None, &mut scene);
         }
-        for &overlay in &inner.overlays {
+        for overlay in inner.painted_overlays() {
             if inner.is_overlay_shown(overlay) {
+                if let Some(scrim) = inner.scrim_of(overlay) {
+                    scene.draw_box(
+                        Rect::new(0.0, 0.0, size.width, size.height),
+                        BoxPaint {
+                            background: scrim,
+                            ..BoxPaint::default()
+                        },
+                    );
+                }
                 let color = inner.inherited_color(overlay);
                 inner.paint(overlay, color, &mut scene);
             }
@@ -498,10 +529,44 @@ impl ViewTree {
         self.inner.borrow().layout.scroll_offset(id)
     }
 
-    /// How long until the window must be drawn again although nothing changed, such as the
-    /// next blink of the caret. `None` when nothing is waiting.
+    /// Whether something is moving, so frames keep coming until it arrives.
+    pub fn is_animating(&self) -> bool {
+        self.inner.borrow().is_animating()
+    }
+
+    /// How long until the window must be drawn again although nothing changed: the next
+    /// frame of an animation, a timer or the next blink of the caret. `None` when nothing
+    /// is waiting.
     pub fn next_deadline(&self) -> Option<Duration> {
         let inner = self.inner.borrow();
+        let moving = if inner.tracks.is_empty() {
+            inner.timeline.next_deadline()
+        } else {
+            let frame = crate::animation::FRAME_INTERVAL;
+            Some(
+                inner
+                    .timeline
+                    .next_deadline()
+                    .map_or(frame, |next| next.min(frame)),
+            )
+        };
+        match (moving, inner.next_blink()) {
+            (Some(moving), Some(blink)) => Some(moving.min(blink)),
+            (moving, blink) => moving.or(blink),
+        }
+    }
+
+    /// Takes the problems found since the last call, such as shortcuts that could not be
+    /// parsed or clipboard failures.
+    pub fn take_errors(&self) -> Vec<ViewError> {
+        std::mem::take(&mut self.inner.borrow_mut().errors)
+    }
+}
+
+impl Inner {
+    /// How long until the caret of the focused editor changes.
+    fn next_blink(&self) -> Option<Duration> {
+        let inner = self;
         let blink = inner.theme.motion.caret_blink;
         if blink.is_zero() {
             return None;
@@ -518,12 +583,6 @@ impl ViewTree {
                 .unwrap_or(0),
         );
         Some(blink - into_phase)
-    }
-
-    /// Takes the problems found since the last call, such as shortcuts that could not be
-    /// parsed or clipboard failures.
-    pub fn take_errors(&self) -> Vec<ViewError> {
-        std::mem::take(&mut self.inner.borrow_mut().errors)
     }
 }
 
@@ -550,5 +609,7 @@ fn collect_texts(inner: &Inner, id: ElementId, out: &mut Vec<TextInfo>) {
 impl Drop for ViewTree {
     fn drop(&mut self) {
         self.scope.dispose();
+        let timeline = self.inner.borrow().timeline.clone();
+        timeline.clear();
     }
 }

@@ -36,11 +36,11 @@ Lembre de mostrar todos os estados: hover, pressionado, foco pelo teclado e desa
 
 Algumas partes pedem que o skin marque elementos: o skin de um slider liga `parts.track` e `parts.thumb` com `.element_ref(...)`, para que o arraste leve o ponteiro ao que foi desenhado.
 
-`.skin(...)` num builder muda uma única instância; o select também tem `.list_skin` e `.option_skin`.
+`.skin(...)` num builder muda uma única instância; o select também tem `.list_skin` e `.option_skin`. Popovers, menus, itens e separadores de menu, diálogos, toasts e a pilha de toasts também têm skins. Um visual ainda decide como essas camadas aparecem (`with_layer_motion`) e a cor que um diálogo desenha atrás de si (`with_scrim`); o visual sem estilo as mostra na hora, sem nada atrás.
 
 ## Ajustando o visual do Vitral
 
-Com a feature `vitral-look`, cada skin vem de uma struct de estilo simples montada a partir do tema, como `ButtonStyle`, `ToggleStyle`, `SliderStyle`, `ProgressStyle`, `FieldStyle` ou `SelectStyle`, em `vitral::widgets::vitral_look`. Mude os campos que quiser e use o construtor correspondente:
+Com a feature `vitral-look`, cada skin vem de uma struct de estilo simples montada a partir do tema, como `ButtonStyle`, `ToggleStyle`, `SliderStyle`, `ProgressStyle`, `FieldStyle` ou `SelectStyle`, `PanelStyle`, `MenuStyle`, `DialogStyle`, `ToastStyle`, em `vitral::widgets::vitral_look`. Mude os campos que quiser e use o construtor correspondente:
 
 ```rust
 let mais_redondo = Look::vitral().with_button(vitral_look::button_with(|theme, emphasis| {

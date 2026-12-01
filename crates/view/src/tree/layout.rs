@@ -1,7 +1,7 @@
 //! Layout, and keeping scroll containers and editors in step with it.
 
 use super::{
-    editor,
+    animation, editor,
     focus::reveal_rect,
     node::{Inner, NodeKind, Shared, set_later, settle},
     overlay,
@@ -96,6 +96,7 @@ impl Inner {
 /// handles, lists that build rows for the visible part, and editors that keep their caret in
 /// view. Repeats while that changes the tree, a few times at most.
 pub(crate) fn update(tree: &Shared, size: Size) {
+    animation::advance(tree);
     for _ in 0..8 {
         {
             let mut inner = tree.borrow_mut();

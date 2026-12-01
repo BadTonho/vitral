@@ -1,9 +1,11 @@
 //! Properties that are either fixed values or closures re-evaluated when signals change.
 
 use crate::event::CursorIcon;
+use vitral_animation::Transition;
 use vitral_core::{Bitmap, Border, Color, Corners, Edges, Outline, Point, Shadow};
 use vitral_layout::{Inset, Length};
 use vitral_text::TextStyle;
+use vitral_theme::Material;
 
 /// A property value: fixed, or computed by a closure that runs again when the signals it
 /// reads change.
@@ -73,6 +75,10 @@ static_prop! {
     Bitmap => Bitmap,
     Outline => Option<Outline>,
     Option<Outline> => Option<Outline>,
+    Point => Point,
+    Material => Material,
+    Transition => Option<Transition>,
+    Option<Transition> => Option<Transition>,
 }
 
 /// Accepted as text content: a string, or a closure returning one that runs again when the

@@ -4,13 +4,15 @@
 use crate::{
     app::{Error, SharedErrorHook, ViewFn},
     clipboard::SystemClipboard,
+    dialogs::{self, Answer},
     input::{key_event, logical_point, modifiers, mouse_button, preedit_cursor, scroll_delta},
     preferences::{self, Watcher},
-    window::{OpenWindow, WindowOptions},
+    window::{OpenWindow, attributes},
 };
 use accesskit_winit::{Adapter, WindowEvent as AccessibilityEvent};
 use std::{
     cell::RefCell,
+    collections::HashMap,
     rc::Rc,
     sync::{Arc, Mutex},
     time::Instant,
@@ -21,7 +23,10 @@ use vitral_reactive::{Scope, Signal, set_change_hook, set_error_hook, signal};
 use vitral_render::Renderer;
 use vitral_text::TextSystem;
 use vitral_theme::SystemPreferences;
-use vitral_view::{CursorIcon, Keymap, Modifiers, ThemeChoice, TreeOptions, ViewTree};
+use vitral_view::{
+    CursorIcon, FileDialogDone, FileDialogError, Keymap, Modifiers, ThemeChoice, TreeOptions,
+    ViewTree, WindowCommand, WindowHub, WindowKey, WindowOptions,
+};
 use winit::{
     application::ApplicationHandler,
     event::{ElementState, Ime, StartCause, WindowEvent},
@@ -38,6 +43,8 @@ pub(crate) enum UserEvent {
     PreferencesChanged,
     /// An assistive technology started or stopped listening, or asks for something.
     Accessibility(accesskit_winit::Event),
+    /// A file dialog was answered.
+    FileDialog { id: u64, answer: Answer },
 }
 
 impl From<accesskit_winit::Event> for UserEvent {
@@ -59,6 +66,11 @@ pub(crate) struct Runner {
     scope: Scope,
     preferences: Option<Signal<SystemPreferences>>,
     watcher: Option<Watcher>,
+    /// What the interfaces ask of the windows.
+    hub: WindowHub,
+    /// The file dialogs shown and not yet answered.
+    dialogs: HashMap<u64, (WindowKey, FileDialogDone)>,
+    next_dialog: u64,
     /// The error that stopped the application, returned by [`App::run`](crate::App::run).
     fatal: Option<Error>,
 }
@@ -84,6 +96,9 @@ impl Runner {
             scope: Scope::new(),
             preferences: None,
             watcher: None,
+            hub: WindowHub::new(),
+            dialogs: HashMap::new(),
+            next_dialog: 0,
             fatal: None,
         }
     }
@@ -139,12 +154,13 @@ impl Runner {
     fn open(
         &mut self,
         event_loop: &ActiveEventLoop,
+        key: WindowKey,
         options: WindowOptions,
         view: ViewFn,
     ) -> Result<(), Error> {
         // The accessibility adapter must exist before the window is first shown.
         let window = event_loop
-            .create_window(options.attributes().with_visible(false))
+            .create_window(attributes(&options).with_visible(false))
             .map_err(|error| Error::Window(error.to_string()))?;
         let window = Arc::new(window);
         let adapter = Adapter::with_event_loop_proxy(event_loop, &window, self.proxy.clone());
@@ -159,6 +175,7 @@ impl Runner {
             keymap: self.keymap.clone(),
             default_keymap: None,
             platform: vitral_view::Platform::current(),
+            window: Some((self.hub.clone(), key)),
         };
         let tree = self
             .scope
@@ -166,6 +183,7 @@ impl Runner {
         window.set_visible(true);
         window.request_redraw();
         let mut open = OpenWindow {
+            key,
             window,
             adapter,
             accessibility: AccessibilityTree::new(options.title),
@@ -221,6 +239,98 @@ impl Runner {
         self.report_tree_errors(index);
     }
 
+    /// Removes a window and what waits for it.
+    fn remove(&mut self, key: WindowKey) {
+        self.windows.retain(|open| open.key != key);
+        // Their answers would reach an interface that is gone.
+        self.dialogs.retain(|_, (window, _)| *window != key);
+        self.hub.closed(key);
+    }
+
+    fn window_of(&mut self, key: WindowKey) -> Option<&mut OpenWindow> {
+        self.windows.iter_mut().find(|open| open.key == key)
+    }
+
+    /// Does what the interfaces asked of their windows. Closes the application once no
+    /// window is left.
+    fn run_commands(&mut self, event_loop: &ActiveEventLoop) {
+        // What one command does may ask for more; a limit stops a view that never stops
+        // opening windows from hanging the loop.
+        for _ in 0..16 {
+            let commands = self.hub.take_commands();
+            if commands.is_empty() {
+                break;
+            }
+            for command in commands {
+                self.run_command(event_loop, command);
+            }
+        }
+        if self.windows.is_empty() && !self.hub.has_commands() {
+            event_loop.exit();
+        }
+    }
+
+    fn run_command(&mut self, event_loop: &ActiveEventLoop, command: WindowCommand) {
+        match command {
+            WindowCommand::Open {
+                window,
+                options,
+                view,
+            } => {
+                if let Err(error) = self.open(event_loop, window, options, view) {
+                    self.hub.closed(window);
+                    self.report(&error);
+                }
+            }
+            WindowCommand::Close(window) => self.remove(window),
+            WindowCommand::Focus(window) => {
+                if let Some(open) = self.window_of(window) {
+                    open.window.set_minimized(false);
+                    open.window.focus_window();
+                }
+            }
+            WindowCommand::SetTitle(window, title) => {
+                if let Some(open) = self.window_of(window) {
+                    open.window.set_title(&title);
+                    open.accessibility.set_title(title);
+                    open.describe(false);
+                }
+            }
+            WindowCommand::FileDialog {
+                window,
+                request,
+                done,
+            } => {
+                let Some(parent) = self.window_of(window).map(|open| open.window.clone()) else {
+                    return;
+                };
+                self.next_dialog += 1;
+                let id = self.next_dialog;
+                let proxy = self.proxy.clone();
+                let shown = dialogs::show(&parent, request, move |answer| {
+                    // Fails only when the loop has ended, and then nothing waits.
+                    let _ = proxy.send_event(UserEvent::FileDialog { id, answer });
+                });
+                match shown {
+                    Ok(()) => {
+                        self.dialogs.insert(id, (window, done));
+                    }
+                    Err(error) => self.answer(done, Err(error)),
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn answer(&self, done: FileDialogDone, answer: Answer) {
+        if let Err(error) = &answer
+            && *error != FileDialogError::Unavailable
+        {
+            self.report(&Error::FileDialog(error.clone()));
+        }
+        done(answer);
+    }
+
     fn request_redraws(&self) {
         for open in &self.windows {
             if open.tree.needs_frame() {
@@ -245,7 +355,9 @@ impl ApplicationHandler<UserEvent> for Runner {
         }
         let pending = std::mem::take(&mut self.pending);
         for (options, view) in pending {
-            if let Err(error) = self.open(event_loop, options, view) {
+            let key = self.hub.register();
+            if let Err(error) = self.open(event_loop, key, options, view) {
+                self.hub.closed(key);
                 if self.windows.is_empty() {
                     // Nothing could be shown: stop and return the error from `run`.
                     self.fatal = Some(error);
@@ -274,14 +386,28 @@ impl ApplicationHandler<UserEvent> for Runner {
             UserEvent::Changed => self.request_redraws(),
             UserEvent::PreferencesChanged => self.refresh_preferences(),
             UserEvent::Accessibility(event) => self.accessibility_event(event),
+            UserEvent::FileDialog { id, answer } => {
+                if let Some((_, done)) = self.dialogs.remove(&id) {
+                    self.answer(done, answer);
+                }
+            }
         }
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if self.fatal.is_none() {
+            self.run_commands(event_loop);
+        }
         let now = Instant::now();
         let mut next: Option<Instant> = None;
         for open in &mut self.windows {
-            open.wake_at = open.tree.next_deadline().map(|delay| now + delay);
+            // A window with nothing to show, such as a minimized one, is not drawn, so
+            // waking for it would only spin.
+            open.wake_at = (!open.logical_size().is_empty()
+                && open.window.is_minimized() != Some(true))
+            .then(|| open.tree.next_deadline())
+            .flatten()
+            .map(|delay| now + delay);
             if let Some(wake) = open.wake_at {
                 next = Some(next.map_or(wake, |next| next.min(wake)));
             }
@@ -292,7 +418,7 @@ impl ApplicationHandler<UserEvent> for Runner {
         });
     }
 
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+    fn window_event(&mut self, _event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         let Some(index) = self.windows.iter().position(|open| open.window.id() == id) else {
             return;
         };
@@ -302,11 +428,13 @@ impl ApplicationHandler<UserEvent> for Runner {
         }
         match event {
             WindowEvent::CloseRequested => {
-                self.windows.remove(index);
-                if self.windows.is_empty() {
-                    event_loop.exit();
+                // The interface may keep it, for example to ask about unsaved work. The
+                // application ends, if no window is left, before the loop waits again.
+                let key = self.windows[index].key;
+                if self.hub.request_close(key) {
+                    self.remove(key);
+                    return;
                 }
-                return;
             }
             WindowEvent::Resized(size) => {
                 let open = &mut self.windows[index];
@@ -411,6 +539,8 @@ impl ApplicationHandler<UserEvent> for Runner {
 
 impl Drop for Runner {
     fn drop(&mut self) {
+        // What waits for a dialog goes with the windows that asked.
+        self.dialogs.clear();
         // Trees go before the scope that owns the signals they read.
         self.windows.clear();
         self.scope.dispose();

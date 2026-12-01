@@ -36,11 +36,11 @@ Remember to show every state: hover, pressed, keyboard focus and disabled. A ski
 
 Some parts ask the skin to tag elements: a slider's skin attaches `parts.track` and `parts.thumb` with `.element_ref(...)`, so dragging maps the pointer to what is drawn.
 
-`.skin(...)` on a builder changes one instance; select also has `.list_skin` and `.option_skin`.
+`.skin(...)` on a builder changes one instance; select also has `.list_skin` and `.option_skin`. Popovers, menus, menu items and separators, dialogs, toasts and the stack of toasts have skins too. A look also decides how those layers appear (`with_layer_motion`) and the color a dialog draws behind it (`with_scrim`); the unstyled look shows them at once, with nothing behind.
 
 ## Adjusting Vitral's look
 
-With the `vitral-look` feature, each skin comes from a plain style value built from the theme, such as `ButtonStyle`, `ToggleStyle`, `SliderStyle`, `ProgressStyle`, `FieldStyle` or `SelectStyle`, in `vitral::widgets::vitral_look`. Change the fields you want and use the matching constructor:
+With the `vitral-look` feature, each skin comes from a plain style value built from the theme, such as `ButtonStyle`, `ToggleStyle`, `SliderStyle`, `ProgressStyle`, `FieldStyle`, `SelectStyle`, `PanelStyle`, `MenuStyle`, `DialogStyle` or `ToastStyle`, in `vitral::widgets::vitral_look`. Change the fields you want and use the matching constructor:
 
 ```rust
 let rounder = Look::vitral().with_button(vitral_look::button_with(|theme, emphasis| {

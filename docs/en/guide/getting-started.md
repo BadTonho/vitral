@@ -98,6 +98,7 @@ cargo run -p vitral --example preferences
 cargo run -p vitral --example order_form
 cargo run -p vitral --example dashboard
 cargo run -p vitral --example custom_look
+cargo run -p vitral --example photo_library --features file-dialogs
 ```
 
 - `hello` and `counter`: the basics above, in the theme's colors.
@@ -110,6 +111,7 @@ cargo run -p vitral --example custom_look
 - `order_form`: a business form with validation and a total.
 - `dashboard`: progress bars and charts drawn into images.
 - `custom_look`: a game menu with its own look on the unstyled components.
+- `photo_library`: a photo library in the Glass variant, with menus, dialogs, toasts, several windows and the file dialog.
 
 ## Next
 
@@ -117,4 +119,4 @@ cargo run -p vitral --example custom_look
 - [Reactivity](../architecture/reactivity.md): signals, effects, memos and scopes in detail.
 - [Rendering](../architecture/rendering.md): how boxes, shadows and text are drawn.
 - [Focus, keyboard and shortcuts](focus-and-keyboard.md), [text editing](text-editing.md), [scrolling and lists](scrolling-and-lists.md) and [theming](theming.md).
-- [Roadmap](../roadmap/roadmap.md): what comes next, such as animations, menus and dialogs.
+- [Roadmap](../roadmap/roadmap.md): what comes next, such as media and advanced components.

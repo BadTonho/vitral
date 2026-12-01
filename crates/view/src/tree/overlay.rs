@@ -7,16 +7,22 @@
 
 use super::{
     ElementId,
+    animation::{Closing, Slot, Value},
     build::{build, remove_subtree},
+    control::cancel_capture,
+    focus,
     focus::set_focus,
-    node::{Inner, Shared, settle},
+    node::{Drag, Inner, Shared, settle},
 };
-use crate::overlay::{Content, DismissReason, OutsidePress, Overlay, OverlayOptions, place};
+use crate::overlay::{
+    Content, DismissReason, OutsidePress, Overlay, OverlayMotion, OverlayOptions, Side, Spot,
+    place, place_in_window,
+};
 use std::{
     cell::RefCell,
     rc::{Rc, Weak},
 };
-use vitral_core::{Point, Rect, Size};
+use vitral_core::{Color, Point, Rect, Size};
 use vitral_layout::{Inset, Length, Position};
 use vitral_reactive::{Scope, Signal, current_scope, effect, untrack};
 
@@ -63,6 +69,8 @@ pub(crate) fn attach(tree: &Shared, owner: ElementId, overlay: Overlay) {
                 mounted = None;
             }
             if wanted && mounted.is_none() {
+                // One still leaving goes at once, so there is never a second copy.
+                finish_closing(&tree, owner);
                 let scope = match owner_scope {
                     Some(owner) => owner.run(Scope::new),
                     None => Scope::new(),
@@ -72,8 +80,7 @@ pub(crate) fn attach(tree: &Shared, owner: ElementId, overlay: Overlay) {
                 show(&tree, id, open, options.clone());
                 mounted = Some(Mounted { id, scope });
             } else if !wanted && let Some(overlay) = mounted.take() {
-                hide(&tree, overlay.id);
-                overlay.scope.dispose();
+                hide(&tree, overlay.id, overlay.scope);
             }
             settle(&tree);
         });
@@ -82,7 +89,15 @@ pub(crate) fn attach(tree: &Shared, owner: ElementId, overlay: Overlay) {
 
 /// Puts a built overlay root on top.
 fn show(tree: &Shared, id: ElementId, open: Signal<bool>, options: Rc<RefCell<OverlayOptions>>) {
-    let initial_focus = options.borrow().initial_focus;
+    let (initial_focus, focus_first, topmost, modal) = {
+        let options = options.borrow();
+        (
+            options.initial_focus,
+            options.focus_first,
+            options.topmost,
+            options.scrim.is_some(),
+        )
+    };
     {
         let mut inner = tree.borrow_mut();
         let restore = inner.focused;
@@ -107,13 +122,44 @@ fn show(tree: &Shared, id: ElementId, open: Signal<bool>, options: Rc<RefCell<Ov
         node.overlay = Some(state);
         let (style, measured) = (node.effective_layout(), node.is_measured());
         inner.layout.set_node(id, &style, measured);
-        inner.overlays.push(id);
+        // Under the ones that stay on top.
+        let position = if topmost {
+            inner.overlays.len()
+        } else {
+            inner
+                .overlays
+                .iter()
+                .position(|other| inner.is_topmost(*other))
+                .unwrap_or(inner.overlays.len())
+        };
+        inner.overlays.insert(position, id);
         inner.sync_root_children();
         inner.refresh_disabled(id);
         inner.needs_layout = true;
+        inner.enter(id);
     }
     settle(tree);
-    if let Some(target) = initial_focus.and_then(|element| element.get_untracked()) {
+    if modal {
+        // Whatever was held or under the pointer is behind it now.
+        cancel_capture(tree);
+        let mut inner = tree.borrow_mut();
+        let behind: Vec<ElementId> = inner
+            .hovered
+            .iter()
+            .chain(&inner.pressed_chain)
+            .copied()
+            .filter(|element| !inner.ancestors(*element).contains(&id))
+            .collect();
+        inner.forget_input(&behind);
+    }
+    let target = initial_focus
+        .and_then(|element| element.get_untracked())
+        .or_else(|| {
+            focus_first
+                .then(|| focus::first_stop(&tree.borrow(), id))
+                .flatten()
+        });
+    if let Some(target) = target {
         let visible = tree.borrow().focus_visible;
         set_focus(tree, Some(target), visible);
         // Once laid out, the focused element is scrolled into view.
@@ -121,8 +167,32 @@ fn show(tree: &Shared, id: ElementId, open: Signal<bool>, options: Rc<RefCell<Ov
     }
 }
 
-/// Removes an overlay, giving focus back if it had it.
-fn hide(tree: &Shared, id: ElementId) {
+/// Removes at once the overlays of `owner` that are still animating away.
+fn finish_closing(tree: &Shared, owner: ElementId) {
+    loop {
+        let closing = {
+            let inner = tree.borrow();
+            inner
+                .closing
+                .iter()
+                .find(|closing| {
+                    inner
+                        .nodes
+                        .get(closing.id)
+                        .is_some_and(|node| node.parent == Some(owner))
+                })
+                .map(|closing| closing.id)
+        };
+        match closing {
+            Some(id) => remove_subtree(tree, id),
+            None => break,
+        }
+    }
+}
+
+/// Closes an overlay, giving focus back if it had it, and removes it, at once or once it
+/// has animated away.
+fn hide(tree: &Shared, id: ElementId, scope: Scope) {
     let (restore, had_focus, visible) = {
         let inner = tree.borrow();
         let restore = inner
@@ -139,7 +209,14 @@ fn hide(tree: &Shared, id: ElementId) {
         // While the element still exists, so it hears that it lost focus.
         set_focus(tree, None, false);
     }
-    remove_subtree(tree, id);
+    let leaving = tree.borrow().exit_of(id);
+    match leaving {
+        Some((motion, side)) => leave(tree, id, scope, motion, side),
+        None => {
+            remove_subtree(tree, id);
+            scope.dispose();
+        }
+    }
     if had_focus {
         let target = {
             let inner = tree.borrow();
@@ -153,6 +230,57 @@ fn hide(tree: &Shared, id: ElementId) {
             set_focus(tree, Some(target), visible);
         }
     }
+}
+
+/// Keeps the overlay drawn, and nothing else, while it animates away.
+fn leave(tree: &Shared, id: ElementId, scope: Scope, motion: OverlayMotion, side: Side) {
+    // What floats from inside it goes at once.
+    loop {
+        let nested = {
+            let inner = tree.borrow();
+            inner
+                .overlays
+                .iter()
+                .copied()
+                .find(|other| *other != id && inner.ancestors(*other).contains(&id))
+        };
+        match nested {
+            Some(nested) => remove_subtree(tree, nested),
+            None => break,
+        }
+    }
+    let captured = {
+        let inner = tree.borrow();
+        matches!(
+            inner.drag,
+            Some(Drag::Capture { id: captor }) if inner.ancestors(captor).contains(&id)
+        )
+    };
+    if captured {
+        cancel_capture(tree);
+    }
+    let mut inner = tree.borrow_mut();
+    let position = inner.overlays.iter().position(|other| *other == id);
+    let Some(position) = position else {
+        drop(inner);
+        scope.dispose();
+        return;
+    };
+    inner.overlays.remove(position);
+    inner.closing.push(Closing {
+        id,
+        scope,
+        position,
+    });
+    inner.forget_input_inside(id);
+    inner.move_property(id, Slot::Opacity, Value::Number(0.0), Some(motion.exit));
+    inner.move_property(
+        id,
+        Slot::Offset,
+        Value::Point(motion.away(side)),
+        Some(motion.exit),
+    );
+    inner.needs_paint = true;
 }
 
 /// Closes an overlay on its own, and tells the application why.
@@ -182,49 +310,84 @@ pub(crate) fn dismiss(tree: &Shared, id: ElementId, reason: DismissReason) {
     settle(tree);
 }
 
-/// Closes every overlay, from the top.
+/// Closes every overlay that leaves with the window's focus, from the top.
 pub(crate) fn dismiss_all(tree: &Shared, reason: DismissReason) {
     let overlays = tree.borrow().overlays.clone();
     for id in overlays.into_iter().rev() {
-        dismiss(tree, id, reason);
+        let closes = tree
+            .borrow()
+            .overlay_options(id, |options| options.close_with_window_focus);
+        if closes == Some(true) {
+            dismiss(tree, id, reason);
+        }
     }
 }
 
-/// Closes the overlay on top. Returns whether there was one.
+/// Closes the topmost overlay that Escape closes, going past those that stay on top.
+/// Returns whether the key was used: also when a modal overlay keeps it.
 pub(crate) fn dismiss_top(tree: &Shared, reason: DismissReason) -> bool {
-    let top = tree.borrow().overlays.last().copied();
-    match top {
-        Some(id) => {
-            dismiss(tree, id, reason);
-            true
+    let overlays = tree.borrow().overlays.clone();
+    for id in overlays.into_iter().rev() {
+        let found = tree.borrow().overlay_options(id, |options| {
+            (options.escape, options.topmost, options.scrim.is_some())
+        });
+        match found {
+            Some((true, ..)) => {
+                dismiss(tree, id, reason);
+                return true;
+            }
+            Some((false, _, true)) => return true,
+            Some((false, true, false)) => {}
+            _ => return false,
         }
-        None => false,
     }
+    false
 }
 
 /// A press at `point`: closes the overlays it is outside of, from the top, until one it is
-/// inside, or on whose anchor it is. Returns whether the press is used up by that.
+/// inside, or on whose anchor it is, or a modal one. Returns whether the press is used up
+/// by that.
 pub(crate) fn press_outside(tree: &Shared, point: Point) -> bool {
     let overlays = tree.borrow().overlays.clone();
     let mut consumed = false;
     for id in overlays.into_iter().rev() {
-        let outside_press = {
+        let (outside_press, modal, topmost) = {
             let inner = tree.borrow();
-            let Some(overlay) = inner.nodes.get(id).and_then(|node| node.overlay.as_ref()) else {
+            let Some((outside_press, modal, topmost, anchored)) =
+                inner.overlay_options(id, |options| {
+                    (
+                        options.outside_press,
+                        options.scrim.is_some(),
+                        options.topmost,
+                        matches!(options.spot, Spot::Anchored),
+                    )
+                })
+            else {
                 continue;
             };
             let mut chain = Vec::new();
             let inside = inner.hit(id, point, &mut chain)
-                || inner
-                    .anchor_rect(id)
-                    .is_some_and(|anchor| anchor.contains(point));
+                || anchored
+                    && inner
+                        .anchor_rect(id)
+                        .is_some_and(|anchor| anchor.contains(point));
             if inside {
                 break;
             }
-            overlay.options.borrow().outside_press
+            (outside_press, modal, topmost)
         };
-        consumed |= outside_press == OutsidePress::Consume;
-        dismiss(tree, id, DismissReason::OutsidePress);
+        match outside_press {
+            OutsidePress::Consume => consumed = true,
+            OutsidePress::PassThrough => {}
+            OutsidePress::Ignore => consumed |= modal,
+        }
+        if outside_press != OutsidePress::Ignore && !topmost {
+            dismiss(tree, id, DismissReason::OutsidePress);
+        }
+        if modal {
+            // Nothing under it can be reached, so it is used up either way.
+            return true;
+        }
     }
     consumed
 }
@@ -237,8 +400,145 @@ impl Inner {
             return;
         };
         let mut children = node.children.clone();
-        children.extend(&self.overlays);
+        children.extend(self.painted_overlays());
         self.layout.set_children(root, &children);
+    }
+
+    /// The overlays to draw, the topmost last: the open ones, with those animating away
+    /// where they were.
+    pub(crate) fn painted_overlays(&self) -> Vec<ElementId> {
+        let mut all = self.overlays.clone();
+        for closing in &self.closing {
+            all.insert(closing.position.min(all.len()), closing.id);
+        }
+        all
+    }
+
+    /// Reads an overlay's settings.
+    pub(crate) fn overlay_options<R>(
+        &self,
+        id: ElementId,
+        read: impl FnOnce(&OverlayOptions) -> R,
+    ) -> Option<R> {
+        let overlay = self.nodes.get(id)?.overlay.as_ref()?;
+        let options = overlay.options.borrow();
+        Some(read(&options))
+    }
+
+    fn is_topmost(&self, id: ElementId) -> bool {
+        self.overlay_options(id, |options| options.topmost) == Some(true)
+    }
+
+    /// The modal overlay on top of the others, if any.
+    pub(crate) fn top_modal(&self) -> Option<ElementId> {
+        self.overlays.iter().rev().copied().find(|id| {
+            self.is_overlay_shown(*id)
+                && self.overlay_options(*id, |options| options.scrim.is_some()) == Some(true)
+        })
+    }
+
+    /// The overlays at or above the top modal one, which are all that can be used while it
+    /// is open.
+    pub(crate) fn overlays_above_modal(&self) -> Option<&[ElementId]> {
+        let modal = self.top_modal()?;
+        let index = self.overlays.iter().position(|id| *id == modal)?;
+        Some(&self.overlays[index..])
+    }
+
+    /// Whether a modal overlay keeps the element out of reach.
+    pub(crate) fn is_behind_modal(&self, id: ElementId) -> bool {
+        let Some(above) = self.overlays_above_modal() else {
+            return false;
+        };
+        // An overlay belongs to its owner, so it counts by its own root, not its owner's.
+        let root = self.overlay_of(id);
+        !root.is_some_and(|root| above.contains(&root))
+    }
+
+    /// The color a modal overlay draws over what is under it, as solid as the overlay.
+    pub(crate) fn scrim_of(&self, id: ElementId) -> Option<Color> {
+        let scrim = self.overlay_options(id, |options| options.scrim.clone())??;
+        let opacity = self.nodes.get(id)?.opacity.clamp(0.0, 1.0);
+        let color = untrack(|| scrim());
+        Some(color.with_alpha(color.a * opacity))
+    }
+
+    /// How an overlay animates, and the side it opens on.
+    fn motion_of(&self, id: ElementId) -> Option<(OverlayMotion, Side)> {
+        let overlay = self.nodes.get(id)?.overlay.as_ref()?;
+        let (motion, side) = {
+            let options = overlay.options.borrow();
+            (options.motion.clone()?, options.placement.side)
+        };
+        Some((untrack(|| motion()), side))
+    }
+
+    /// How an overlay leaves, if it does so over time.
+    fn exit_of(&self, id: ElementId) -> Option<(OverlayMotion, Side)> {
+        self.motion_of(id)
+            .filter(|(motion, _)| !self.timeline.reduced.get() && !motion.exit.duration().is_zero())
+    }
+
+    /// Starts an overlay's entrance.
+    fn enter(&mut self, id: ElementId) {
+        let Some((motion, side)) = self.motion_of(id) else {
+            return;
+        };
+        let Some(node) = self.nodes.get_mut(id) else {
+            return;
+        };
+        let (opacity, offset) = (node.opacity, node.offset);
+        node.opacity = 0.0;
+        node.offset = motion.away(side);
+        self.move_property(
+            id,
+            Slot::Opacity,
+            Value::Number(opacity),
+            Some(motion.enter),
+        );
+        self.move_property(id, Slot::Offset, Value::Point(offset), Some(motion.enter));
+    }
+
+    /// Stops showing anything inside `id` as hovered or pressed.
+    fn forget_input_inside(&mut self, id: ElementId) {
+        let inside: Vec<ElementId> = self
+            .hovered
+            .iter()
+            .chain(&self.pressed_chain)
+            .copied()
+            .filter(|element| self.ancestors(*element).contains(&id))
+            .collect();
+        self.forget_input(&inside);
+        let dragging_inside = match self.drag {
+            Some(Drag::Capture { id: element })
+            | Some(Drag::Select {
+                editor: element, ..
+            })
+            | Some(Drag::Thumb {
+                scroll: element, ..
+            }) => self.ancestors(element).contains(&id),
+            None => false,
+        };
+        if dragging_inside {
+            self.drag = None;
+        }
+    }
+
+    /// Stops showing `elements` as hovered or pressed.
+    fn forget_input(&mut self, elements: &[ElementId]) {
+        for &element in elements {
+            self.update_interaction(element, |state, value| state.hovered = value, false);
+            self.update_interaction(element, |state, value| state.pressed = value, false);
+        }
+        self.hovered.retain(|element| !elements.contains(element));
+        self.pressed_chain
+            .retain(|element| !elements.contains(element));
+        if self
+            .pressed
+            .is_some_and(|pressed| elements.contains(&pressed))
+        {
+            self.pressed = None;
+        }
     }
 
     /// Whether the element is under the internal root, through parents.
@@ -305,19 +605,34 @@ impl Inner {
     pub(crate) fn position_overlays(&mut self, window: Size) -> Vec<ElementId> {
         let mut gone = Vec::new();
         for id in self.overlays.clone() {
+            let Some(spot) = self.overlay_options(id, |options| options.spot.clone()) else {
+                continue;
+            };
+            let anchored = matches!(spot, Spot::Anchored);
             let Some(anchor) = self.anchor_id(id) else {
                 gone.push(id);
                 continue;
             };
+            // Only what is placed beside an anchor leaves with it out of sight.
             if !self.is_overlay_shown(id)
                 || self.is_disabled(id)
-                || !self.is_visible_through_clips(anchor)
+                || anchored && !self.is_visible_through_clips(anchor)
             {
                 gone.push(id);
                 continue;
             }
-            let (Some(anchor), Some(rect)) = (self.layout.rect(anchor), self.layout.rect(id))
-            else {
+            let Some(rect) = self.layout.rect(id) else {
+                continue;
+            };
+            let anchor = match &spot {
+                Spot::Anchored => self.layout.rect(anchor),
+                Spot::Point(point) => {
+                    let point = untrack(|| point());
+                    Some(Rect::new(point.x, point.y, 0.0, 0.0))
+                }
+                Spot::Center | Spot::Corner(_) => Some(Rect::default()),
+            };
+            let Some(anchor) = anchor else {
                 continue;
             };
             let Some(node) = self.nodes.get(id) else {
@@ -330,7 +645,12 @@ impl Inner {
                 let options = overlay.options.borrow();
                 (options.placement, options.match_anchor_width)
             };
-            let position = place(anchor, rect.size, window, placement);
+            let position = match spot {
+                Spot::Anchored => place(anchor, rect.size, window, placement),
+                Spot::Point(_) => place(anchor, rect.size, window, placement.offset(0.0)),
+                Spot::Center => place_in_window(rect.size, window, None),
+                Spot::Corner(corner) => place_in_window(rect.size, window, Some(corner)),
+            };
             let limit = |own: Length, room: f32| match own {
                 Length::Px(own) => Length::Px(own.min(room)),
                 _ => Length::Px(room),

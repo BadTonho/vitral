@@ -34,7 +34,8 @@ use vitral_theme::SystemPreferences;
 use vitral_view::{
     Code, ElementId, Key, KeyEvent, Keymap, ManualClock, MemoryClipboard, Modifiers, MouseButton,
     NamedKey, Platform, Role, ScrollDelta, SemanticAction, SemanticNode, SemanticTree, Shortcut,
-    ShortcutKey, TextInfo, ThemeChoice, TreeOptions, View, ViewError, ViewTree,
+    ShortcutKey, TextInfo, ThemeChoice, TreeOptions, View, ViewError, ViewTree, WindowCommand,
+    WindowHub, WindowKey, WindowOptions,
 };
 
 /// The font used to measure text in tests: Inter 4.1 Regular, under the SIL Open Font License
@@ -73,6 +74,8 @@ pub struct TestHarness {
     preferences: Signal<SystemPreferences>,
     modifiers: Modifiers,
     scope: Scope,
+    hub: WindowHub,
+    window: WindowKey,
 }
 
 impl TestHarness {
@@ -88,7 +91,43 @@ impl TestHarness {
         options: HarnessOptions,
         view: impl FnOnce() -> V,
     ) -> Self {
-        let scope = Scope::new();
+        let hub = WindowHub::new();
+        let window = hub.register();
+        Self::in_window(width, height, options, hub, window, view)
+    }
+
+    /// Opens a window the interface asked for, from a [`WindowCommand::Open`], as another
+    /// harness of the same application.
+    pub fn open_window<V: View>(
+        &self,
+        window: WindowKey,
+        options: &WindowOptions,
+        view: impl FnOnce() -> V,
+    ) -> Self {
+        Self::in_window(
+            options.size.width,
+            options.size.height,
+            HarnessOptions {
+                platform: self.platform,
+                preferences: self.preferences.get_untracked(),
+                ..HarnessOptions::default()
+            },
+            self.hub.clone(),
+            window,
+            view,
+        )
+    }
+
+    fn in_window<V: View>(
+        width: f32,
+        height: f32,
+        options: HarnessOptions,
+        hub: WindowHub,
+        window: WindowKey,
+        view: impl FnOnce() -> V,
+    ) -> Self {
+        // Apart from whatever is running, so harnesses may be dropped in any order.
+        let scope = Scope::detached();
         let preferences = scope.run(|| signal(options.preferences));
         let clock = ManualClock::new();
         let clipboard = MemoryClipboard::new();
@@ -103,9 +142,10 @@ impl TestHarness {
             keymap: options.keymap,
             default_keymap: None,
             platform: options.platform,
+            window: Some((hub.clone(), window)),
         };
         let mut harness = Self {
-            tree: Some(ViewTree::with_options(tree_options, view)),
+            tree: Some(scope.run(|| ViewTree::with_options(tree_options, view))),
             size: Size::new(width, height),
             platform: options.platform,
             clock,
@@ -113,6 +153,8 @@ impl TestHarness {
             preferences,
             modifiers: Modifiers::NONE,
             scope,
+            hub,
+            window,
         };
         harness.layout();
         harness
@@ -437,6 +479,37 @@ impl TestHarness {
             .map(|node| format!("{:?} at {:?}", node.role, node.bounds))
             .collect();
         assert!(unnamed.is_empty(), "elements without a name: {unnamed:#?}");
+    }
+
+    // ---- windows --------------------------------------------------------------------------------
+
+    /// What the interfaces of the application asked of its windows since the last call:
+    /// opening, closing, titles and file dialogs. Nothing happens until the test does it,
+    /// with [`TestHarness::open_window`], [`TestHarness::windows`] or by answering a
+    /// dialog.
+    pub fn take_window_commands(&self) -> Vec<WindowCommand> {
+        self.hub.take_commands()
+    }
+
+    /// The application's windows, for reporting that one closed.
+    pub fn windows(&self) -> &WindowHub {
+        &self.hub
+    }
+
+    /// The window this harness shows.
+    pub fn window_key(&self) -> WindowKey {
+        self.window
+    }
+
+    /// The user asks to close the window. Returns whether the interface let it; if so it
+    /// counts as closed.
+    pub fn request_close(&mut self) -> bool {
+        let close = self.hub.request_close(self.window);
+        if close {
+            self.hub.closed(self.window);
+        }
+        self.layout();
+        close
     }
 
     // ---- surroundings ---------------------------------------------------------------------------

@@ -98,6 +98,7 @@ cargo run -p vitral --example preferences
 cargo run -p vitral --example order_form
 cargo run -p vitral --example dashboard
 cargo run -p vitral --example custom_look
+cargo run -p vitral --example photo_library --features file-dialogs
 ```
 
 - `hello` e `counter`: o básico acima, nas cores do tema.
@@ -110,6 +111,7 @@ cargo run -p vitral --example custom_look
 - `order_form`: um formulário de negócios com validação e total.
 - `dashboard`: barras de progresso e gráficos desenhados em imagens.
 - `custom_look`: um menu de jogo com visual próprio sobre os componentes sem estilo.
+- `photo_library`: uma biblioteca de fotos na variante Vidro, com menus, diálogos, toasts, várias janelas e o diálogo de arquivo.
 
 ## Próximos passos
 
@@ -117,4 +119,4 @@ cargo run -p vitral --example custom_look
 - [Reatividade](../architecture/reactivity.md): sinais, efeitos, memos e escopos em detalhe.
 - [Renderização](../architecture/rendering.md): como caixas, sombras e texto são desenhados.
 - [Foco, teclado e atalhos](focus-and-keyboard.md), [edição de texto](text-editing.md), [rolagem e listas](scrolling-and-lists.md) e [temas](theming.md).
-- [Roadmap](../roadmap/roadmap.md): o que vem a seguir, como animações, menus e diálogos.
+- [Roadmap](../roadmap/roadmap.md): o que vem a seguir, como mídia e componentes avançados.

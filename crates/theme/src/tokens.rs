@@ -220,6 +220,17 @@ pub struct Materials {
 }
 
 impl Materials {
+    /// Every surface made opaque, with its tint's color.
+    pub fn opaque(self) -> Self {
+        let solid = |material: Material| Material::Opaque(material.fallback());
+        Self {
+            base: solid(self.base),
+            raised: solid(self.raised),
+            floating: solid(self.floating),
+            overlay: solid(self.overlay),
+        }
+    }
+
     pub fn get(&self, layer: Layer) -> Material {
         match layer {
             Layer::Base => self.base,

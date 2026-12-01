@@ -21,6 +21,16 @@ pub enum Primitive {
         rect: Rect,
         corners: Corners,
         shadow: Shadow,
+        /// Whether it is left out under the box itself, as a translucent box needs.
+        hollow: bool,
+    },
+    /// What was drawn so far behind a box, blurred, with `tint` over it: a translucent
+    /// surface. `blur` is the radius in logical pixels.
+    Backdrop {
+        rect: Rect,
+        corners: Corners,
+        blur: f32,
+        tint: Color,
     },
     /// A line through three points, with round ends and joint, such as a check mark or an
     /// arrow head. A straight line repeats a point.
@@ -45,11 +55,26 @@ pub enum Primitive {
     },
 }
 
+impl Primitive {
+    fn translate(&mut self, by: Point) {
+        match self {
+            Primitive::Box { rect, .. }
+            | Primitive::Shadow { rect, .. }
+            | Primitive::Backdrop { rect, .. }
+            | Primitive::Image { rect, .. } => *rect = rect.translated(by),
+            Primitive::Stroke { points, .. } => *points = points.map(|point| point + by),
+            Primitive::Text { origin, .. } => *origin = *origin + by,
+        }
+    }
+}
+
 /// A primitive and the rectangle it is clipped to, if any.
 #[derive(Clone, Debug)]
 pub struct SceneItem {
     pub primitive: Primitive,
     pub clip: Option<Rect>,
+    /// How solid it is drawn, from 0 to 1, over its own colors.
+    pub opacity: f32,
 }
 
 /// Primitives in painting order: later items are drawn over earlier ones.
@@ -57,6 +82,9 @@ pub struct SceneItem {
 pub struct Scene {
     items: Vec<SceneItem>,
     clips: Vec<Rect>,
+    /// The combined opacity and offset of each level pushed.
+    opacities: Vec<f32>,
+    offsets: Vec<Point>,
 }
 
 impl Scene {
@@ -64,8 +92,44 @@ impl Scene {
         Self::default()
     }
 
+    /// Draws what is added next at `opacity` of its own, multiplied by any already active.
+    /// Each item fades on its own, so overlapping ones show through each other.
+    pub fn push_opacity(&mut self, opacity: f32) {
+        let opacity = if opacity.is_finite() {
+            opacity.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        self.opacities.push(self.opacity() * opacity);
+    }
+
+    /// Ends the opacity started by the matching [`Scene::push_opacity`].
+    pub fn pop_opacity(&mut self) {
+        self.opacities.pop();
+    }
+
+    /// Moves what is added next, and the clips pushed next, by `offset`, added to any
+    /// already active.
+    pub fn push_offset(&mut self, offset: Point) {
+        self.offsets.push(self.offset() + offset);
+    }
+
+    /// Ends the offset started by the matching [`Scene::push_offset`].
+    pub fn pop_offset(&mut self) {
+        self.offsets.pop();
+    }
+
+    fn opacity(&self) -> f32 {
+        self.opacities.last().copied().unwrap_or(1.0)
+    }
+
+    fn offset(&self) -> Point {
+        self.offsets.last().copied().unwrap_or_default()
+    }
+
     /// Clips what is added next to `rect`, intersected with any clip already active.
     pub fn push_clip(&mut self, rect: Rect) {
+        let rect = rect.translated(self.offset());
         let clip = match self.clips.last() {
             // Rectangles that do not overlap leave an empty clip, so nothing is drawn.
             Some(current) => {
@@ -83,10 +147,19 @@ impl Scene {
         self.clips.pop();
     }
 
-    fn push(&mut self, primitive: Primitive) {
+    fn push(&mut self, mut primitive: Primitive) {
+        let opacity = self.opacity();
+        if opacity <= 0.0 {
+            return;
+        }
+        let offset = self.offset();
+        if offset != Point::default() {
+            primitive.translate(offset);
+        }
         self.items.push(SceneItem {
             primitive,
             clip: self.clips.last().copied(),
+            opacity,
         });
     }
 
@@ -99,13 +172,49 @@ impl Scene {
 
     /// Adds the shadow of a box. Invisible shadows are skipped.
     pub fn draw_shadow(&mut self, rect: Rect, corners: Corners, shadow: Shadow) {
+        self.add_shadow(rect, corners, shadow, false);
+    }
+
+    /// Adds the shadow of a translucent box, which shows only around the box.
+    pub fn draw_hollow_shadow(&mut self, rect: Rect, corners: Corners, shadow: Shadow) {
+        self.add_shadow(rect, corners, shadow, true);
+    }
+
+    fn add_shadow(&mut self, rect: Rect, corners: Corners, shadow: Shadow, hollow: bool) {
         if shadow.is_visible() {
             self.push(Primitive::Shadow {
                 rect,
                 corners,
                 shadow,
+                hollow,
             });
         }
+    }
+
+    /// Adds a translucent surface: what is behind `rect` blurred by `blur` logical pixels,
+    /// with `tint` over it. An opaque tint hides what is behind, so it is drawn as a plain
+    /// box.
+    pub fn draw_backdrop(&mut self, rect: Rect, corners: Corners, blur: f32, tint: Color) {
+        if rect.size.is_empty() {
+            return;
+        }
+        if tint.a >= 1.0 {
+            self.draw_box(
+                rect,
+                BoxPaint {
+                    background: tint,
+                    corners,
+                    ..BoxPaint::default()
+                },
+            );
+            return;
+        }
+        self.push(Primitive::Backdrop {
+            rect,
+            corners,
+            blur: if blur.is_finite() { blur.max(0.0) } else { 0.0 },
+            tint,
+        });
     }
 
     /// Adds the part `source` of an image, in fractions of it, stretched over `rect`.
@@ -158,6 +267,8 @@ impl Scene {
     pub fn clear(&mut self) {
         self.items.clear();
         self.clips.clear();
+        self.opacities.clear();
+        self.offsets.clear();
     }
 }
 
@@ -193,6 +304,44 @@ mod tests {
         );
         scene.clear();
         assert!(scene.is_empty());
+    }
+
+    #[test]
+    fn opacity_and_offsets_nest() {
+        let mut scene = Scene::new();
+        let red = BoxPaint {
+            background: Color::rgba(1.0, 0.0, 0.0, 1.0),
+            ..BoxPaint::default()
+        };
+        let rect = Rect::new(0.0, 0.0, 10.0, 10.0);
+        scene.push_opacity(0.5);
+        scene.push_offset(Point::new(5.0, 0.0));
+        scene.push_opacity(0.5);
+        scene.push_offset(Point::new(0.0, 3.0));
+        scene.push_clip(rect);
+        scene.draw_box(rect, red);
+        scene.pop_clip();
+        scene.pop_offset();
+        scene.pop_opacity();
+        scene.draw_box(rect, red);
+        scene.pop_offset();
+        scene.push_opacity(0.0);
+        scene.draw_box(rect, red);
+        scene.pop_opacity();
+        scene.pop_opacity();
+        scene.draw_box(rect, red);
+
+        let items = scene.items();
+        // The invisible one is left out.
+        assert_eq!(items.len(), 3);
+        let moved = |item: &SceneItem| match item.primitive {
+            Primitive::Box { rect, .. } => (rect.origin, item.opacity),
+            _ => panic!("a box"),
+        };
+        assert_eq!(moved(&items[0]), (Point::new(5.0, 3.0), 0.25));
+        assert_eq!(items[0].clip, Some(Rect::new(5.0, 3.0, 10.0, 10.0)));
+        assert_eq!(moved(&items[1]), (Point::new(5.0, 0.0), 0.5));
+        assert_eq!(moved(&items[2]), (Point::new(0.0, 0.0), 1.0));
     }
 
     #[test]

@@ -16,6 +16,8 @@ Handlers are taken out of their element, called, and put back. Signal changes th
 
 Drags of a scrollbar thumb, of a text selection or of a control that captured the pointer follow it until the button is released, wherever it goes.
 
+Releasing the right button asks the nearest element with `on_context_menu` for a menu at the pointer.
+
 The wheel goes to the innermost scroll container under the pointer that can still move in its direction.
 
 ## Keyboard
@@ -46,4 +48,4 @@ The platform tells the input method whether the focused element takes text (`Vie
 
 ## Time
 
-The tree reads time from a `Clock`, the real one in applications and a `ManualClock` in tests, for double clicks and the caret blink. `ViewTree::next_deadline` tells the platform when to draw again although nothing changed, such as the caret's next blink; the event loop sleeps until then.
+The tree reads time from a `Clock`, the real one in applications and a `ManualClock` in tests, for double clicks, the caret blink, [animations and timers](animation.md). `ViewTree::next_deadline` tells the platform when to draw again although nothing changed, such as the caret's next blink; the event loop sleeps until then.

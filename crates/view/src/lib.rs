@@ -34,6 +34,7 @@
 //! [`Scene`](vitral_render::Scene) it produces.
 
 pub mod action;
+mod animation;
 mod builder;
 mod control;
 mod event;
@@ -46,10 +47,12 @@ mod shortcut;
 mod theming;
 mod tree;
 mod virtual_list;
+mod windows;
 
 pub use action::{
     CaretMove, DeleteTarget, EditAction, FocusAction, KeyBinding, Keymap, ScrollAction,
 };
+pub use animation::{Animated, TimerHandle, Timers, animated, use_timers};
 pub use builder::{
     Children, Element, Fit, ScrollAxes, View, bitmap, column, container, dynamic, empty, for_each,
     row, stroke, text, text_edit,
@@ -61,12 +64,13 @@ pub use event::{
 };
 pub use handles::{FocusHandle, Interaction, ScrollHandle, ScrollMetrics};
 pub use overlay::{
-    DismissReason, OutsidePress, Overlay, OverlayAlign, OverlayTab, Placement, Side,
+    Corner, DismissReason, OutsidePress, Overlay, OverlayAlign, OverlayMotion, OverlayTab,
+    Placement, Side,
 };
 pub use prop::{IntoProp, IntoText, Prop};
 pub use semantics::{
-    NumericValue, Orientation, Role, SemanticAction, SemanticData, SemanticNode, SemanticTree,
-    Semantics, TextCharacter, TextContent, TextLine, Toggled,
+    Live, NumericValue, Orientation, Role, SemanticAction, SemanticData, SemanticNode,
+    SemanticTree, Semantics, TextCharacter, TextContent, TextLine, Toggled,
 };
 pub use services::{
     Clipboard, ClipboardError, ClipboardHandle, Clock, ManualClock, MemoryClipboard, SystemClock,
@@ -79,3 +83,9 @@ pub use shortcut::{
 pub use theming::{ThemeChoice, use_system_preferences, use_theme, use_theme_choice};
 pub use tree::{ElementId, TextInfo, TreeOptions, ViewError, ViewTree};
 pub use virtual_list::{ItemHeight, VirtualList, virtual_list};
+pub use vitral_animation::{Curve, Easing, Interpolate, Spring, Transition};
+pub use windows::{
+    FileDialog, FileDialogDone, FileDialogError, FileDialogKind, FileDialogRequest,
+    FileDialogResult, FileFilter, WindowCommand, WindowHandle, WindowHub, WindowKey, WindowOptions,
+    Windows, use_file_dialog, use_window, use_windows,
+};
