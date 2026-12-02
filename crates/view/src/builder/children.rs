@@ -7,9 +7,12 @@ use crate::{
     tree::{ChildSlot, ChildrenBuilder},
 };
 use std::{collections::HashMap, hash::Hash};
-use vitral_core::{Bitmap, Point};
+use vitral_core::{Bitmap, Point, Size};
 use vitral_layout::{Direction, LayoutStyle};
 use vitral_reactive::Signal;
+#[cfg(feature = "svg")]
+use vitral_render::Svg;
+use vitral_render::{GpuPainter, GpuSurface, Painter};
 
 /// Anything that can be shown: an [`Element`], or a string, which becomes text.
 pub trait View {
@@ -137,6 +140,37 @@ pub fn text(content: impl IntoText) -> Element {
 pub fn bitmap(source: impl IntoProp<Bitmap>) -> Element {
     Element::new(
         Kind::Image(source.into_prop()),
+        LayoutStyle::default(),
+        Vec::new(),
+    )
+}
+
+/// An SVG document, rasterized at display scale so it stays sharp on HiDPI screens.
+#[cfg(feature = "svg")]
+pub fn svg(source: impl IntoProp<Svg>) -> Element {
+    Element::new(
+        Kind::Svg(source.into_prop()),
+        LayoutStyle::default(),
+        Vec::new(),
+    )
+}
+
+/// A reactive 2D vector canvas. `draw` runs whenever its laid-out size or any reactive
+/// signal it reads changes.
+pub fn canvas(draw: impl FnMut(&mut Painter, Size) + 'static) -> Element {
+    Element::new(
+        Kind::Canvas(Box::new(draw)),
+        LayoutStyle::default(),
+        Vec::new(),
+    )
+}
+
+/// An application-owned `wgpu` surface composited into the interface (for games, 3D, CAD
+/// or video). Use [`Element::continuous`] for animation loops or [`Element::surface_handle`]
+/// for on-demand redraws.
+pub fn gpu_surface(painter: impl GpuPainter) -> Element {
+    Element::new(
+        Kind::Surface(GpuSurface::new(painter)),
         LayoutStyle::default(),
         Vec::new(),
     )

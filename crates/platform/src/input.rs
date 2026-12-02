@@ -248,6 +248,7 @@ pub(crate) fn cursor_icon(icon: CursorIcon) -> WinitCursor {
         CursorIcon::Text => WinitCursor::Text,
         CursorIcon::Crosshair => WinitCursor::Crosshair,
         CursorIcon::Move => WinitCursor::Move,
+        CursorIcon::Copy => WinitCursor::Copy,
         CursorIcon::Grab => WinitCursor::Grab,
         CursorIcon::Grabbing => WinitCursor::Grabbing,
         CursorIcon::NotAllowed => WinitCursor::NotAllowed,

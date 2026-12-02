@@ -11,10 +11,22 @@
 
 mod atlas;
 mod blur;
+mod canvas;
 mod gpu;
 mod images;
 mod instance;
 mod scene;
+mod surface;
+#[cfg(feature = "svg")]
+mod svg;
 
+pub use canvas::{
+    CanvasCommand, CanvasDrawing, ColorStop, FillRule, LineCap, LineJoin, Paint, Painter, Path,
+    PathBuilder, PathSegment, StrokeStyle, Transform2D,
+};
 pub use gpu::{Image, RenderError, Renderer, WindowSurface};
 pub use scene::{BoxPaint, Primitive, Scene, SceneItem};
+pub use surface::{GpuFrameContext, GpuPainter, GpuSurface};
+#[cfg(feature = "svg")]
+pub use svg::{Svg, SvgError};
+pub use wgpu;

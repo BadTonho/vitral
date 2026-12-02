@@ -10,6 +10,11 @@ readme.workspace = true
 keywords.workspace = true
 categories.workspace = true
 
+[features]
+default = []
+# Support SVG elements backed by vitral-render's resvg rasterizer.
+svg = ["vitral-render/svg"]
+
 [dependencies]
 slotmap.workspace = true
 vitral-animation.workspace = true

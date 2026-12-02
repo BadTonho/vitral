@@ -30,6 +30,11 @@ impl Inner {
         match &node.kind {
             NodeKind::Stroke { .. } => None,
             NodeKind::Image(_) => Some(Role::Image),
+            #[cfg(feature = "svg")]
+            NodeKind::Svg(_) => Some(Role::Image),
+            NodeKind::Canvas(_) | NodeKind::Surface(_) => {
+                node.semantics.label.is_some().then_some(Role::Image)
+            }
             NodeKind::Text { .. } => Some(Role::Label),
             NodeKind::Editor(editor) => Some(if editor.buffer.is_masked() {
                 Role::PasswordInput

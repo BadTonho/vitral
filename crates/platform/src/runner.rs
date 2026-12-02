@@ -197,6 +197,7 @@ impl Runner {
             ime_password: false,
             ime_area: None,
             cursor_icon: CursorIcon::Default,
+            hovered_files: Vec::new(),
             wake_at: None,
         };
         // Start from a known state: no input method until an editor has focus.
@@ -523,6 +524,24 @@ impl ApplicationHandler<UserEvent> for Runner {
                     Ime::Disabled => open.tree.ime_preedit("", None),
                     Ime::Enabled => {}
                 }
+            }
+            WindowEvent::HoveredFile(path) => {
+                let open = &mut self.windows[index];
+                if !open.hovered_files.contains(&path) {
+                    open.hovered_files.push(path);
+                }
+                open.tree
+                    .files_hovered(open.cursor, open.hovered_files.clone());
+            }
+            WindowEvent::HoveredFileCancelled => {
+                let open = &mut self.windows[index];
+                open.hovered_files.clear();
+                open.tree.files_hover_cancelled();
+            }
+            WindowEvent::DroppedFile(path) => {
+                let open = &mut self.windows[index];
+                open.hovered_files.clear();
+                open.tree.files_dropped(open.cursor, vec![path]);
             }
             _ => {}
         }

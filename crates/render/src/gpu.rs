@@ -4,11 +4,12 @@ use crate::{
     atlas::{ATLAS_SIZE, AtlasKind, GlyphAtlas, Upload},
     blur,
     images::{self, Cache},
-    instance::{self, BackdropJob, Batch, Instance},
+    instance::{self, BackdropJob, Batch, BatchTexture, Instance, SurfaceJob},
     scene::Scene,
+    surface::GpuFrameContext,
 };
 use std::fmt;
-use vitral_core::Color;
+use vitral_core::{Color, ImageFilter};
 use vitral_text::TextSystem;
 
 /// Why the renderer could not start or draw.
@@ -87,6 +88,45 @@ impl WindowSurface {
     }
 }
 
+/// Bind groups for a cached bitmap texture, one per sampling filter.
+struct ImageEntry {
+    linear: wgpu::BindGroup,
+    nearest: wgpu::BindGroup,
+}
+
+impl ImageEntry {
+    fn for_filter(&self, filter: ImageFilter) -> &wgpu::BindGroup {
+        match filter {
+            ImageFilter::Linear => &self.linear,
+            ImageFilter::Nearest => &self.nearest,
+        }
+    }
+}
+
+/// Cache key for rasterized vector textures (SVGs and 2D canvas drawings).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum RasterKey {
+    #[cfg(feature = "svg")]
+    Svg {
+        id: u64,
+        width: u32,
+        height: u32,
+    },
+    Canvas {
+        id: u64,
+        width: u32,
+        height: u32,
+    },
+}
+
+/// Offscreen target owned by the renderer for one application `GpuSurface`.
+struct SurfaceTarget {
+    _texture: wgpu::Texture,
+    view: wgpu::TextureView,
+    bind_group: wgpu::BindGroup,
+    size: [u32; 2],
+}
+
 /// Draws scenes with the GPU.
 pub struct Renderer {
     device: wgpu::Device,
@@ -103,11 +143,15 @@ pub struct Renderer {
     format: wgpu::TextureFormat,
     image_layout: wgpu::BindGroupLayout,
     image_sampler: wgpu::Sampler,
+    nearest_sampler: wgpu::Sampler,
     /// Bound while drawing what samples no image.
     no_image: wgpu::BindGroup,
-    images: Cache<wgpu::BindGroup>,
+    images: Cache<u64, ImageEntry>,
+    rasters: Cache<RasterKey, wgpu::BindGroup>,
+    surface_targets: Cache<u64, SurfaceTarget>,
     batches: Vec<Batch>,
     backdrops: Vec<BackdropJob>,
+    surfaces: Vec<SurfaceJob>,
     /// Made the first time a frame has a translucent surface.
     blur: Option<Blur>,
     max_image_size: u32,
@@ -263,6 +307,13 @@ impl Renderer {
             mipmap_filter: wgpu::MipmapFilterMode::Linear,
             ..Default::default()
         });
+        let nearest_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("images nearest"),
+            mag_filter: wgpu::FilterMode::Nearest,
+            min_filter: wgpu::FilterMode::Nearest,
+            mipmap_filter: wgpu::MipmapFilterMode::Nearest,
+            ..Default::default()
+        });
         let no_image = {
             let empty = image_texture(&device, 1, 1, 1);
             image_bind_group(&device, &image_layout, &image_sampler, &empty)
@@ -286,13 +337,27 @@ impl Renderer {
             format,
             image_layout,
             image_sampler,
+            nearest_sampler,
             no_image,
             images: Cache::default(),
+            rasters: Cache::default(),
+            surface_targets: Cache::default(),
             batches: Vec::new(),
             backdrops: Vec::new(),
+            surfaces: Vec::new(),
             blur: None,
             max_image_size,
         })
+    }
+
+    /// The `wgpu` device used by this renderer.
+    pub fn device(&self) -> &wgpu::Device {
+        &self.device
+    }
+
+    /// The `wgpu` command queue used by this renderer.
+    pub fn queue(&self) -> &wgpu::Queue {
+        &self.queue
     }
 
     /// The format of the textures this renderer draws into.
@@ -417,6 +482,7 @@ impl Renderer {
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        self.render_surfaces(&mut encoder);
         let clear = wgpu::Color {
             r: f64::from(clear.r * clear.a),
             g: f64::from(clear.g * clear.a),
@@ -464,11 +530,40 @@ impl Renderer {
         for batch in &self.batches[range] {
             let image = match batch.backdrop {
                 Some(_) => behind.unwrap_or(&self.no_image),
-                None => batch
-                    .image
-                    .as_ref()
-                    .and_then(|image| self.images.get(image.id()))
-                    .unwrap_or(&self.no_image),
+                None => match &batch.texture {
+                    Some(BatchTexture::Bitmap { bitmap, filter }) => self
+                        .images
+                        .get(bitmap.id())
+                        .map(|entry| entry.for_filter(*filter))
+                        .unwrap_or(&self.no_image),
+                    #[cfg(feature = "svg")]
+                    Some(BatchTexture::Svg { svg, width, height }) => self
+                        .rasters
+                        .get(RasterKey::Svg {
+                            id: svg.id(),
+                            width: *width,
+                            height: *height,
+                        })
+                        .unwrap_or(&self.no_image),
+                    Some(BatchTexture::Canvas {
+                        drawing,
+                        width,
+                        height,
+                    }) => self
+                        .rasters
+                        .get(RasterKey::Canvas {
+                            id: drawing.id(),
+                            width: *width,
+                            height: *height,
+                        })
+                        .unwrap_or(&self.no_image),
+                    Some(BatchTexture::Surface { surface_id }) => self
+                        .surface_targets
+                        .get(*surface_id)
+                        .map(|target| &target.bind_group)
+                        .unwrap_or(&self.no_image),
+                    None => &self.no_image,
+                },
             };
             pass.set_bind_group(1, image, &[]);
             // Six vertices, two triangles, for every instance.
@@ -655,9 +750,11 @@ impl Renderer {
         }
         self.batches = built.batches;
         self.backdrops = built.backdrops;
+        self.surfaces = built.surfaces;
         // Before the instances are uploaded: it completes them.
         self.prepare_backdrops(size);
         self.prepare_images();
+        self.prepare_rasters(scale);
         for upload in self.atlas.take_uploads() {
             self.upload(&upload);
         }
@@ -679,8 +776,10 @@ impl Renderer {
     fn prepare_images(&mut self) {
         self.images.begin_frame();
         for batch in &self.batches {
-            let Some(image) = &batch.image else { continue };
-            if self.images.use_image(image.id()) {
+            let Some(BatchTexture::Bitmap { bitmap: image, .. }) = &batch.texture else {
+                continue;
+            };
+            if self.images.use_key(image.id()) {
                 continue;
             }
             let levels = images::mip_chain(image, self.max_image_size);
@@ -709,15 +808,177 @@ impl Renderer {
                     },
                 );
             }
-            let bind_group = image_bind_group(
-                &self.device,
-                &self.image_layout,
-                &self.image_sampler,
-                &texture,
-            );
-            self.images.insert(image.id(), bind_group, bytes);
+            let entry = ImageEntry {
+                linear: image_bind_group(
+                    &self.device,
+                    &self.image_layout,
+                    &self.image_sampler,
+                    &texture,
+                ),
+                nearest: image_bind_group(
+                    &self.device,
+                    &self.image_layout,
+                    &self.nearest_sampler,
+                    &texture,
+                ),
+            };
+            self.images.insert(image.id(), entry, bytes);
         }
         self.images.evict(images::CACHE_BUDGET);
+    }
+
+    /// Rasterizes and uploads any SVG or Canvas textures needed by this frame.
+    fn prepare_rasters(&mut self, scale: f32) {
+        self.rasters.begin_frame();
+        for batch in &self.batches {
+            match &batch.texture {
+                #[cfg(feature = "svg")]
+                Some(BatchTexture::Svg { svg, width, height }) => {
+                    let (w, h) = (
+                        (*width).min(self.max_image_size),
+                        (*height).min(self.max_image_size),
+                    );
+                    let key = RasterKey::Svg {
+                        id: svg.id(),
+                        width: *width,
+                        height: *height,
+                    };
+                    if self.rasters.use_key(key) {
+                        continue;
+                    }
+                    let Some(pixels) = svg.rasterize_premultiplied(w, h) else {
+                        continue;
+                    };
+                    let bind_group = self.upload_premultiplied(w, h, &pixels);
+                    self.rasters.insert(key, bind_group, pixels.len() as u64);
+                }
+                Some(BatchTexture::Canvas {
+                    drawing,
+                    width,
+                    height,
+                }) => {
+                    let (w, h) = (
+                        (*width).min(self.max_image_size),
+                        (*height).min(self.max_image_size),
+                    );
+                    let key = RasterKey::Canvas {
+                        id: drawing.id(),
+                        width: *width,
+                        height: *height,
+                    };
+                    if self.rasters.use_key(key) {
+                        continue;
+                    }
+                    let Some(pixels) = drawing.rasterize_premultiplied(w, h, scale) else {
+                        continue;
+                    };
+                    let bind_group = self.upload_premultiplied(w, h, &pixels);
+                    self.rasters.insert(key, bind_group, pixels.len() as u64);
+                }
+                _ => {}
+            }
+        }
+        self.rasters.evict(images::CACHE_BUDGET);
+    }
+
+    /// Uploads premultiplied RGBA8 pixels into a single-mip texture and returns its bind group.
+    fn upload_premultiplied(&self, width: u32, height: u32, pixels: &[u8]) -> wgpu::BindGroup {
+        let texture = image_texture(&self.device, width, height, 1);
+        self.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            pixels,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(width * 4),
+                rows_per_image: Some(height),
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        image_bind_group(
+            &self.device,
+            &self.image_layout,
+            &self.image_sampler,
+            &texture,
+        )
+    }
+
+    /// Renders every application-owned `GpuSurface` into its offscreen texture before the
+    /// main Vitral pass composites them.
+    fn render_surfaces(&mut self, encoder: &mut wgpu::CommandEncoder) {
+        self.surface_targets.begin_frame();
+        for job in &self.surfaces {
+            let id = job.surface.id();
+            let size = [
+                job.physical_size[0].min(self.max_image_size).max(1),
+                job.physical_size[1].min(self.max_image_size).max(1),
+            ];
+            let needs_new = self
+                .surface_targets
+                .get(id)
+                .is_none_or(|existing| existing.size != size);
+            if needs_new {
+                let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some("vitral gpu surface"),
+                    size: wgpu::Extent3d {
+                        width: size[0],
+                        height: size[1],
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: self.format,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                        | wgpu::TextureUsages::TEXTURE_BINDING
+                        | wgpu::TextureUsages::COPY_SRC
+                        | wgpu::TextureUsages::COPY_DST,
+                    view_formats: &[],
+                });
+                let view = texture.create_view(&Default::default());
+                let bind_group = image_bind_group(
+                    &self.device,
+                    &self.image_layout,
+                    &self.image_sampler,
+                    &texture,
+                );
+                let bytes = u64::from(size[0]) * u64::from(size[1]) * 4;
+                self.surface_targets.insert(
+                    id,
+                    SurfaceTarget {
+                        _texture: texture,
+                        view,
+                        bind_group,
+                        size,
+                    },
+                    bytes,
+                );
+            } else {
+                self.surface_targets.use_key(id);
+            }
+            if let Some(target) = self.surface_targets.get(id) {
+                let mut cx = GpuFrameContext {
+                    device: &self.device,
+                    queue: &self.queue,
+                    encoder,
+                    target: &target.view,
+                    format: self.format,
+                    physical_size: size,
+                    logical_size: job.logical_size,
+                    scale: job.scale,
+                };
+                job.surface.paint(&mut cx);
+            }
+        }
+        self.surface_targets.evict(images::CACHE_BUDGET);
     }
 
     fn upload(&self, upload: &Upload) {

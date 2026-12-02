@@ -14,6 +14,7 @@ Versão em inglês: [../en/README.md](../en/README.md)
   - [Animação](guide/animation.md)
   - [Popovers, menus, diálogos e toasts](guide/menus-and-dialogs.md)
   - [Janelas e diálogos de arquivo](guide/windows-and-files.md)
+  - [Mídia e arrastar e soltar](guide/media-and-dnd.md)
 - **Arquitetura**
   - [Visão geral](architecture/overview.md)
   - [Reatividade](architecture/reactivity.md)

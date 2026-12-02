@@ -125,6 +125,9 @@ impl Inner {
     /// The shape of the pointer: dragging decides, then the nearest element under the pointer
     /// that sets one.
     pub(crate) fn cursor_icon(&self) -> CursorIcon {
+        if let Some(icon) = super::drag::cursor_icon(self) {
+            return icon;
+        }
         match self.drag {
             Some(Drag::Select { .. }) => return CursorIcon::Text,
             Some(Drag::Thumb { .. }) => return CursorIcon::Default,
@@ -265,6 +268,9 @@ pub(crate) fn moved(tree: &Shared, position: Point) {
             return;
         }
         None => {}
+    }
+    if super::drag::pointer_moved(tree, position) {
+        return;
     }
     tree.borrow_mut().track_pressed(&hit);
     settle(tree);
@@ -434,6 +440,9 @@ pub(crate) fn pressed(tree: &Shared, position: Point, button: MouseButton, modif
     if button == MouseButton::Left {
         let target = tree.borrow_mut().nearest(&chain, HandlerKind::Click);
         tree.borrow_mut().pressed = target;
+        if tree.borrow().drag.is_none() {
+            super::drag::maybe_begin_pending(tree, &chain, position);
+        }
     }
     dispatch_nearest(
         tree,
@@ -475,6 +484,7 @@ fn press_controls(tree: &Shared, chain: &[ElementId], position: Point, clicks: u
 
 /// Ends every press and drag without a release.
 pub(crate) fn cancel(tree: &Shared) {
+    super::drag::cancel(tree);
     control::cancel_capture(tree);
     {
         let mut inner = tree.borrow_mut();
@@ -490,6 +500,11 @@ pub(crate) fn cancel(tree: &Shared) {
 pub(crate) fn released(tree: &Shared, position: Point, button: MouseButton) {
     if tree.borrow().swallowed == Some(button) {
         tree.borrow_mut().swallowed = None;
+        return;
+    }
+    if button == MouseButton::Left && super::drag::pointer_released(tree, position) {
+        let hover_chain = tree.borrow().hit_chain(position);
+        update_hover(tree, hover_chain, position);
         return;
     }
     let hover_chain = tree.borrow().hit_chain(position);

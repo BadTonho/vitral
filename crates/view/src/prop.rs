@@ -81,6 +81,11 @@ static_prop! {
     Option<Transition> => Option<Transition>,
 }
 
+#[cfg(feature = "svg")]
+static_prop! {
+    vitral_render::Svg => vitral_render::Svg,
+}
+
 /// Accepted as text content: a string, or a closure returning one that runs again when the
 /// signals it reads change.
 pub trait IntoText {

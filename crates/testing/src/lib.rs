@@ -280,6 +280,26 @@ impl TestHarness {
         self.layout();
     }
 
+    /// Simulates hovering external OS files over `point`.
+    pub fn hover_files(&mut self, point: Point, paths: Vec<std::path::PathBuf>) {
+        self.layout();
+        self.tree().files_hovered(point, paths);
+        self.layout();
+    }
+
+    /// Simulates dropping external OS files onto `point`.
+    pub fn drop_files(&mut self, point: Point, paths: Vec<std::path::PathBuf>) {
+        self.layout();
+        self.tree().files_dropped(point, paths);
+        self.layout();
+    }
+
+    /// Simulates cancelling an external OS file drag.
+    pub fn cancel_file_hover(&mut self) {
+        self.tree().files_hover_cancelled();
+        self.layout();
+    }
+
     /// Clicks the center of the first element showing exactly `content`.
     ///
     /// # Panics

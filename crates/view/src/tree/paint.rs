@@ -187,8 +187,21 @@ impl Inner {
         if let Some((tint, blur)) = translucent {
             scene.draw_backdrop(rect, paint.corners, blur, tint);
         }
-        // An image covers its background; its border is drawn over it.
-        let over_image = matches!(node.kind, NodeKind::Image(_)) && node.paint.border.is_visible();
+        // Media elements cover their background; their border is drawn over them.
+        let is_media = matches!(
+            node.kind,
+            NodeKind::Image(_) | NodeKind::Canvas(_) | NodeKind::Surface(_)
+        ) || {
+            #[cfg(feature = "svg")]
+            {
+                matches!(node.kind, NodeKind::Svg(_))
+            }
+            #[cfg(not(feature = "svg"))]
+            {
+                false
+            }
+        };
+        let over_image = is_media && node.paint.border.is_visible();
         if over_image {
             scene.draw_box(
                 rect,
@@ -218,8 +231,38 @@ impl Inner {
                 if let Some(bitmap) = &image.bitmap {
                     let content = rect.inset(node.layout.padding);
                     let (area, source) = fit_image(content, image.natural_size(), image.fit);
-                    scene.draw_image(area, node.paint.corners, bitmap.clone(), source);
+                    scene.draw_image_with(
+                        area,
+                        node.paint.corners,
+                        bitmap.clone(),
+                        source,
+                        image.filter,
+                        image.tint,
+                    );
                 }
+            }
+            #[cfg(feature = "svg")]
+            NodeKind::Svg(svg_state) => {
+                if let Some(svg) = &svg_state.svg {
+                    let content = rect.inset(node.layout.padding);
+                    let (area, source) =
+                        fit_image(content, svg_state.natural_size(), svg_state.fit);
+                    scene.draw_svg(
+                        area,
+                        node.paint.corners,
+                        svg.clone(),
+                        source,
+                        svg_state.tint,
+                    );
+                }
+            }
+            NodeKind::Canvas(canvas) => {
+                let content = rect.inset(node.layout.padding);
+                scene.draw_canvas(content, node.paint.corners, canvas.drawing.clone());
+            }
+            NodeKind::Surface(surface) => {
+                let content = rect.inset(node.layout.padding);
+                scene.draw_surface(content, node.paint.corners, surface.surface.clone());
             }
             NodeKind::Stroke { points, width } => {
                 let points = points.map(|point| {

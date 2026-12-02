@@ -53,16 +53,19 @@ pub use action::{
     CaretMove, DeleteTarget, EditAction, FocusAction, KeyBinding, Keymap, ScrollAction,
 };
 pub use animation::{Animated, TimerHandle, Timers, animated, use_timers};
+#[cfg(feature = "svg")]
+pub use builder::svg;
 pub use builder::{
-    Children, Element, Fit, ScrollAxes, View, bitmap, column, container, dynamic, empty, for_each,
-    row, stroke, text, text_edit,
+    Children, Element, Fit, ScrollAxes, View, bitmap, canvas, column, container, dynamic, empty,
+    for_each, gpu_surface, row, stroke, text, text_edit,
 };
 pub use control::{Control, ControlAction, ControlCx, ControlEvent, ElementRef, GroupStep};
 pub use event::{
-    Code, CursorIcon, Key, KeyEvent, LINE_SCROLL, Modifiers, MouseButton, NamedKey, PointerEvent,
-    Propagation, ScrollDelta,
+    Code, CursorIcon, DragEndEvent, DragEvent, DragPayload, DragStart, DropEffect, FileDropEvent,
+    Key, KeyEvent, LINE_SCROLL, Modifiers, MouseButton, NamedKey, PointerEvent, Propagation,
+    ScrollDelta,
 };
-pub use handles::{FocusHandle, Interaction, ScrollHandle, ScrollMetrics};
+pub use handles::{FocusHandle, GpuSurfaceHandle, Interaction, ScrollHandle, ScrollMetrics};
 pub use overlay::{
     Corner, DismissReason, OutsidePress, Overlay, OverlayAlign, OverlayMotion, OverlayTab,
     Placement, Side,
@@ -84,6 +87,12 @@ pub use theming::{ThemeChoice, use_system_preferences, use_theme, use_theme_choi
 pub use tree::{ElementId, TextInfo, TreeOptions, ViewError, ViewTree};
 pub use virtual_list::{ItemHeight, VirtualList, virtual_list};
 pub use vitral_animation::{Curve, Easing, Interpolate, Spring, Transition};
+pub use vitral_render::{
+    CanvasCommand, CanvasDrawing, ColorStop, FillRule, GpuFrameContext, GpuPainter, GpuSurface,
+    LineCap, LineJoin, Paint, Painter, Path, PathBuilder, PathSegment, StrokeStyle, Transform2D,
+};
+#[cfg(feature = "svg")]
+pub use vitral_render::{Svg, SvgError};
 pub use windows::{
     FileDialog, FileDialogDone, FileDialogError, FileDialogKind, FileDialogRequest,
     FileDialogResult, FileFilter, WindowCommand, WindowHandle, WindowHub, WindowKey, WindowOptions,

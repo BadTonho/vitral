@@ -12,6 +12,7 @@
 mod animation;
 mod build;
 mod control;
+mod drag;
 mod editor;
 mod focus;
 mod keyboard;
@@ -196,6 +197,8 @@ impl ViewTree {
                 modifiers_held: Modifiers::NONE,
                 clicks: ClickTracker::default(),
                 drag: None,
+                dnd: None,
+                file_drag: drag::FileDragState::default(),
                 pending_chord: Vec::new(),
                 keymap,
                 defaults: default_keymap.unwrap_or_else(|| Keymap::platform_defaults(platform)),
@@ -269,6 +272,7 @@ impl ViewTree {
             || inner.needs_paint
             || !inner.tracks.is_empty()
             || inner.timeline.is_due()
+            || inner.has_continuous_surface()
     }
 
     /// Lays out the tree in a window of `size` logical pixels, if anything changed.
@@ -299,6 +303,7 @@ impl ViewTree {
                 inner.paint(overlay, color, &mut scene);
             }
         }
+        drag::paint_preview(&inner, &mut scene);
         inner.needs_paint = false;
         scene
     }
@@ -399,8 +404,24 @@ impl ViewTree {
     /// when the window is left, closes.
     pub fn window_focus_lost(&self) {
         self.pointer_cancel();
+        drag::files_hover_cancelled(&self.inner);
         overlay::dismiss_all(&self.inner, DismissReason::WindowFocusLost);
         settle(&self.inner);
+    }
+
+    /// Files from the operating system are hovering over the window at `position`.
+    pub fn files_hovered(&self, position: Point, paths: Vec<std::path::PathBuf>) {
+        drag::files_hovered(&self.inner, position, paths);
+    }
+
+    /// Files from the operating system were dropped onto the window at `position`.
+    pub fn files_dropped(&self, position: Point, paths: Vec<std::path::PathBuf>) {
+        drag::files_dropped(&self.inner, position, paths);
+    }
+
+    /// An operating system file drag left the window or was cancelled.
+    pub fn files_hover_cancelled(&self) {
+        drag::files_hover_cancelled(&self.inner);
     }
 
     /// The wheel or touchpad scrolled over `position`. Returns whether something scrolled.
@@ -539,7 +560,8 @@ impl ViewTree {
     /// is waiting.
     pub fn next_deadline(&self) -> Option<Duration> {
         let inner = self.inner.borrow();
-        let moving = if inner.tracks.is_empty() {
+        let continuous = inner.has_continuous_surface();
+        let moving = if inner.tracks.is_empty() && !continuous {
             inner.timeline.next_deadline()
         } else {
             let frame = crate::animation::FRAME_INTERVAL;
@@ -564,6 +586,17 @@ impl ViewTree {
 }
 
 impl Inner {
+    /// Whether any visible `gpu_surface` asks for continuous frame redraws.
+    fn has_continuous_surface(&self) -> bool {
+        self.nodes.values().any(|node| {
+            !node.hidden
+                && matches!(
+                    &node.kind,
+                    NodeKind::Surface(state) if state.continuous
+                )
+        })
+    }
+
     /// How long until the caret of the focused editor changes.
     fn next_blink(&self) -> Option<Duration> {
         let inner = self;
@@ -596,7 +629,13 @@ fn collect_texts(inner: &Inner, id: ElementId, out: &mut Vec<TextInfo>) {
     let content = match &node.kind {
         NodeKind::Text { content, .. } => Some(content.clone()),
         NodeKind::Editor(editor) => Some(editor.buffer.shown_text()),
-        NodeKind::Container | NodeKind::Stroke { .. } | NodeKind::Image(_) => None,
+        NodeKind::Container
+        | NodeKind::Stroke { .. }
+        | NodeKind::Image(_)
+        | NodeKind::Canvas(_)
+        | NodeKind::Surface(_) => None,
+        #[cfg(feature = "svg")]
+        NodeKind::Svg(_) => None,
     };
     if let (Some(text), Some(rect)) = (content, inner.layout.rect(id)) {
         out.push(TextInfo { id, text, rect });

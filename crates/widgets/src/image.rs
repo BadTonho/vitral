@@ -4,7 +4,7 @@ use crate::{
     common::Common,
     look::{SharedSkin, Skin, shared, use_look},
 };
-use vitral_core::{Bitmap, Corners};
+use vitral_core::{Bitmap, Color, Corners, ImageFilter};
 use vitral_reactive::untrack;
 use vitral_view::{Element, Fit, IntoProp, Prop, Role, Semantics, View, bitmap};
 
@@ -32,6 +32,8 @@ pub fn image(source: impl IntoProp<Bitmap>) -> Image {
         source: source.into_prop(),
         fit: Fit::default(),
         density: 1.0,
+        filter: ImageFilter::default(),
+        tint: None,
         corners: None,
         decorative: false,
         skin: None,
@@ -44,6 +46,8 @@ pub struct Image {
     source: Prop<Bitmap>,
     fit: Fit,
     density: f32,
+    filter: ImageFilter,
+    tint: Option<Prop<Color>>,
     corners: Option<Corners>,
     decorative: bool,
     skin: Option<SharedSkin<ImageParts>>,
@@ -61,6 +65,18 @@ impl Image {
     /// screens of that scale.
     pub fn pixel_density(mut self, density: f32) -> Self {
         self.density = density;
+        self
+    }
+
+    /// How the image is sampled when scaled (`Linear` or `Nearest`).
+    pub fn filter(mut self, filter: ImageFilter) -> Self {
+        self.filter = filter;
+        self
+    }
+
+    /// Multiplies the image's colors by `color`.
+    pub fn tint(mut self, color: impl IntoProp<Color>) -> Self {
+        self.tint = Some(color.into_prop());
         self
     }
 
@@ -92,13 +108,25 @@ impl IntoProp<Bitmap> for Source {
     }
 }
 
+struct TintProp(Prop<Color>);
+
+impl IntoProp<Color> for TintProp {
+    fn into_prop(self) -> Prop<Color> {
+        self.0
+    }
+}
+
 impl View for Image {
     fn into_element(self) -> Element {
         untrack(move || {
             let mut common = self.common;
             let mut picture = bitmap(Source(self.source))
                 .fit(self.fit)
-                .pixel_density(self.density);
+                .pixel_density(self.density)
+                .filter(self.filter);
+            if let Some(tint) = self.tint {
+                picture = picture.tint(TintProp(tint));
+            }
             if let Some(corners) = self.corners {
                 picture = picture.corner_radius(corners);
             }

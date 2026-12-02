@@ -39,6 +39,10 @@ impl Inner {
                 NodeKind::Image(state) => {
                     state.measure(input.known_width, input.known_height, input.max_width)
                 }
+                #[cfg(feature = "svg")]
+                NodeKind::Svg(state) => {
+                    state.measure(input.known_width, input.known_height, input.max_width)
+                }
                 _ => Size::default(),
             }
         });
@@ -90,6 +94,26 @@ impl Inner {
         }
         self.needs_paint = true;
     }
+
+    /// Reports each canvas element's resolved content size to its reactive signal so its
+    /// draw closure runs with the exact size.
+    fn sync_canvases(&mut self) {
+        let updates: Vec<_> = self
+            .nodes
+            .iter()
+            .filter_map(|(id, node)| {
+                let NodeKind::Canvas(state) = &node.kind else {
+                    return None;
+                };
+                let rect = self.layout.rect(id)?;
+                let content = rect.inset(node.layout.padding).size;
+                (state.size.get_untracked() != content).then_some((state.size, content))
+            })
+            .collect();
+        for (signal, size) in updates {
+            self.defer(set_later(signal, size));
+        }
+    }
 }
 
 /// Lays out the tree, then lets everything that depends on the layout catch up: scroll
@@ -101,6 +125,9 @@ pub(crate) fn update(tree: &Shared, size: Size) {
         {
             let mut inner = tree.borrow_mut();
             let ran = inner.compute_layout(size);
+            if ran {
+                inner.sync_canvases();
+            }
             // Offsets set from outside are brought within range even without a new layout.
             if ran || inner.scroll_dirty {
                 inner.scroll_dirty = false;

@@ -11,9 +11,11 @@ mod input;
 mod layout;
 mod style;
 
+#[cfg(feature = "svg")]
+pub use children::svg;
 pub use children::{
-    Children, View, bitmap, column, container, dynamic, empty, for_each, row, stroke, text,
-    text_edit,
+    Children, View, bitmap, canvas, column, container, dynamic, empty, for_each, gpu_surface, row,
+    stroke, text, text_edit,
 };
 pub use layout::ScrollAxes;
 pub(crate) use layout::{LayoutBinding, LayoutEdit};
@@ -22,8 +24,11 @@ pub(crate) use style::{TextOverride, TextStyleParts};
 use crate::{
     action::KeyBinding,
     control::{ElementRef, SharedControl},
-    event::{CursorIcon, KeyEvent, PointerEvent, Propagation},
-    handles::{FocusHandle, Interaction, ScrollHandle},
+    event::{
+        CursorIcon, DragEndEvent, DragEvent, DragStart, DropEffect, FileDropEvent, KeyEvent,
+        PointerEvent, Propagation,
+    },
+    handles::{FocusHandle, GpuSurfaceHandle, Interaction, ScrollHandle},
     overlay::Overlay,
     prop::Prop,
     semantics::{Role, SemanticEdit},
@@ -33,9 +38,12 @@ use crate::{
 use std::any::{Any, TypeId};
 use std::mem::Discriminant;
 use vitral_animation::Transition;
-use vitral_core::{Bitmap, Border, Color, Corners, Outline, Point, Shadow};
+use vitral_core::{Bitmap, Border, Color, Corners, ImageFilter, Outline, Point, Shadow, Size};
 use vitral_layout::LayoutStyle;
 use vitral_reactive::Signal;
+#[cfg(feature = "svg")]
+use vitral_render::Svg;
+use vitral_render::{GpuSurface, Painter};
 use vitral_text::TextStyle;
 use vitral_theme::Material;
 
@@ -60,6 +68,29 @@ pub(crate) type TextHandler = Box<dyn FnMut(&str)>;
 pub(crate) type InputFilter = Box<dyn Fn(&str) -> String>;
 pub(crate) type FocusChangeHandler = Box<dyn FnMut()>;
 pub(crate) type ContextMenuHandler = Box<dyn FnMut(Point)>;
+pub(crate) type DragStartHandler = Box<dyn FnMut(&PointerEvent) -> Option<DragStart>>;
+pub(crate) type DragEndHandler = Box<dyn FnMut(&DragEndEvent)>;
+pub(crate) type DragEnterHandler = Box<dyn FnMut(&DragEvent)>;
+pub(crate) type DragOverHandler = Box<dyn FnMut(&DragEvent) -> DropEffect>;
+pub(crate) type DragLeaveHandler = Box<dyn FnMut()>;
+pub(crate) type DropHandler = Box<dyn FnMut(&DragEvent) -> DropEffect>;
+pub(crate) type FileHoverHandler = Box<dyn FnMut(&FileDropEvent) -> bool>;
+pub(crate) type FileLeaveHandler = Box<dyn FnMut()>;
+pub(crate) type FileDropHandler = Box<dyn FnMut(&FileDropEvent)>;
+
+/// Drag-and-drop and external file drop handlers of one element.
+#[derive(Default)]
+pub(crate) struct DragHandlers {
+    pub drag_start: Option<DragStartHandler>,
+    pub drag_end: Option<DragEndHandler>,
+    pub drag_enter: Option<DragEnterHandler>,
+    pub drag_over: Option<DragOverHandler>,
+    pub drag_leave: Option<DragLeaveHandler>,
+    pub drop: Option<DropHandler>,
+    pub file_hover: Option<FileHoverHandler>,
+    pub file_leave: Option<FileLeaveHandler>,
+    pub file_drop: Option<FileDropHandler>,
+}
 
 /// The pointer handlers of one element.
 #[derive(Default)]
@@ -97,11 +128,20 @@ pub(crate) struct EditorSpec {
     pub on_submit: Option<TextHandler>,
 }
 
+pub(crate) type CanvasDrawFn = Box<dyn FnMut(&mut Painter, Size)>;
+
 pub(crate) enum Kind {
     Container,
     Text(Prop<String>),
     /// An image, sized by its pixels.
     Image(Prop<Bitmap>),
+    /// An SVG document, rasterized at display scale.
+    #[cfg(feature = "svg")]
+    Svg(Prop<Svg>),
+    /// A reactive 2D vector canvas.
+    Canvas(CanvasDrawFn),
+    /// An application-owned `wgpu` surface.
+    Surface(GpuSurface),
     /// A line through three points, given as fractions of the element's size.
     Stroke(Prop<[Point; 3]>),
     Editor(EditorSpec),
@@ -147,6 +187,10 @@ pub struct Element {
     pub(crate) stroke_width: Option<Prop<f32>>,
     pub(crate) fit: Fit,
     pub(crate) pixel_density: f32,
+    pub(crate) image_filter: ImageFilter,
+    pub(crate) image_tint: Option<Prop<Color>>,
+    pub(crate) surface_continuous: Option<Prop<bool>>,
+    pub(crate) surface_handle: Option<GpuSurfaceHandle>,
     /// The text style given as values: a base and the fields set over it.
     pub(crate) text: TextStyleParts,
     /// The base text style and the fields over it that are given as closures.
@@ -168,6 +212,7 @@ pub struct Element {
     pub(crate) overlay: Option<Box<Overlay>>,
     pub(crate) children: Vec<Element>,
     pub(crate) handlers: Handlers,
+    pub(crate) drag: DragHandlers,
     pub(crate) input: InputHandlers,
     pub(crate) bindings: Vec<KeyBinding>,
     pub(crate) binding_errors: Vec<ParseShortcutError>,
@@ -193,6 +238,10 @@ impl Element {
             stroke_width: None,
             fit: Fit::default(),
             pixel_density: 1.0,
+            image_filter: ImageFilter::default(),
+            image_tint: None,
+            surface_continuous: None,
+            surface_handle: None,
             text: TextStyleParts::default(),
             text_base: None,
             text_bindings: Vec::new(),
@@ -211,6 +260,7 @@ impl Element {
             overlay: None,
             children,
             handlers: Handlers::default(),
+            drag: DragHandlers::default(),
             input: InputHandlers::default(),
             bindings: Vec::new(),
             binding_errors: Vec::new(),

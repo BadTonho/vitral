@@ -14,6 +14,7 @@ Portuguese translation: [../pt-BR/README.md](../pt-BR/README.md)
   - [Animation](guide/animation.md)
   - [Popovers, menus, dialogs and toasts](guide/menus-and-dialogs.md)
   - [Windows and file dialogs](guide/windows-and-files.md)
+  - [Media and drag & drop](guide/media-and-dnd.md)
 - **Architecture**
   - [Overview](architecture/overview.md)
   - [Reactivity](architecture/reactivity.md)

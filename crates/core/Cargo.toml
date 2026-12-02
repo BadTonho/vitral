@@ -10,4 +10,10 @@ readme.workspace = true
 keywords.workspace = true
 categories.workspace = true
 
+[features]
+default = []
+# Decode common image formats (PNG, JPEG, WebP, GIF, BMP) into a Bitmap.
+images = ["dep:image"]
+
 [dependencies]
+image = { workspace = true, optional = true }

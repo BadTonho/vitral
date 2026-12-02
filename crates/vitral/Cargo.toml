@@ -17,6 +17,10 @@ default = ["vitral-look"]
 vitral-look = ["vitral-widgets/vitral-look"]
 # The system's file dialogs. Without it, asking for one reports that it is unavailable.
 file-dialogs = ["vitral-platform/file-dialogs"]
+# Decode PNG, JPEG, WebP, GIF and BMP files or bytes into a Bitmap.
+images = ["vitral-core/images"]
+# Parse and render SVG documents via resvg.
+svg = ["vitral-render/svg", "vitral-view/svg", "vitral-widgets/svg"]
 
 [dependencies]
 vitral-core.workspace = true
@@ -28,3 +32,7 @@ vitral-text.workspace = true
 vitral-theme.workspace = true
 vitral-view.workspace = true
 vitral-widgets.workspace = true
+
+[[example]]
+name = "vector_studio"
+required-features = ["svg"]

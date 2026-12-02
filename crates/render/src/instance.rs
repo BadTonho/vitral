@@ -1,10 +1,14 @@
 //! Turns a scene into the per-instance data the shader reads. No GPU code.
 
+#[cfg(feature = "svg")]
+use crate::svg::Svg;
 use crate::{
     atlas::{ATLAS_SIZE, AtlasKind, GlyphAtlas, Lookup},
+    canvas::CanvasDrawing,
     scene::{Primitive, Scene},
+    surface::GpuSurface,
 };
-use vitral_core::{Bitmap, Color, Corners, Point, Rect};
+use vitral_core::{Bitmap, Color, Corners, ImageFilter, Point, Rect, Size};
 use vitral_text::TextSystem;
 
 /// What the shader draws for an instance.
@@ -26,10 +30,51 @@ pub(crate) enum Kind {
     Backdrop = 6,
 }
 
-/// A run of instances drawn together: those that sample the same image, or none.
+/// Which texture a batch binds at `@group(1)`.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum BatchTexture {
+    Bitmap {
+        bitmap: Bitmap,
+        filter: ImageFilter,
+    },
+    #[cfg(feature = "svg")]
+    Svg {
+        svg: Svg,
+        width: u32,
+        height: u32,
+    },
+    Canvas {
+        drawing: CanvasDrawing,
+        width: u32,
+        height: u32,
+    },
+    Surface {
+        surface_id: u64,
+    },
+}
+
+/// An application-owned `wgpu` surface waiting to be rendered into its offscreen texture.
+#[derive(Clone, Debug)]
+pub(crate) struct SurfaceJob {
+    pub surface: GpuSurface,
+    pub physical_size: [u32; 2],
+    pub logical_size: Size,
+    pub scale: f32,
+}
+
+impl PartialEq for SurfaceJob {
+    fn eq(&self, other: &Self) -> bool {
+        self.surface == other.surface
+            && self.physical_size == other.physical_size
+            && self.logical_size == other.logical_size
+            && self.scale == other.scale
+    }
+}
+
+/// A run of instances drawn together: those that sample the same texture, or none.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Batch {
-    pub image: Option<Bitmap>,
+    pub texture: Option<BatchTexture>,
     /// The blur this batch starts with: it needs what was drawn before it.
     pub backdrop: Option<usize>,
     pub instances: std::ops::Range<u32>,
@@ -98,10 +143,12 @@ fn rgba(color: Color) -> [f32; 4] {
 pub(crate) struct Built {
     /// Glyphs left out because the atlas ran out of room.
     pub missing_glyphs: usize,
-    /// The instances in painting order, split where the image they sample changes.
+    /// The instances in painting order, split where the texture they sample changes.
     pub batches: Vec<Batch>,
     /// The translucent surfaces, in painting order.
     pub backdrops: Vec<BackdropJob>,
+    /// Application-owned `wgpu` surfaces to render before compositing.
+    pub surfaces: Vec<SurfaceJob>,
 }
 
 /// A translucent surface waiting for its blur to be planned.
@@ -136,7 +183,7 @@ pub(crate) fn build(
             ]
         });
         let first = out.len() as u32;
-        let mut image = None;
+        let mut texture = None;
         let mut backdrop = None;
         match &item.primitive {
             Primitive::Backdrop {
@@ -174,6 +221,8 @@ pub(crate) fn build(
                 corners,
                 bitmap,
                 source,
+                filter,
+                tint,
             } => {
                 let shape = scaled(*rect, scale);
                 if shape.size.is_empty() {
@@ -190,9 +239,18 @@ pub(crate) fn build(
                     source.bottom() + EDGE_MARGIN * per_y,
                 ];
                 // How many image pixels fall on each screen pixel picks the smaller copy.
-                let texels = (per_x * bitmap.width() as f32).max(per_y * bitmap.height() as f32);
-                let level = texels.max(1.0).log2();
-                image = Some(bitmap.clone());
+                let level = match filter {
+                    ImageFilter::Linear => {
+                        let texels =
+                            (per_x * bitmap.width() as f32).max(per_y * bitmap.height() as f32);
+                        texels.max(1.0).log2()
+                    }
+                    ImageFilter::Nearest => 0.0,
+                };
+                texture = Some(BatchTexture::Bitmap {
+                    bitmap: bitmap.clone(),
+                    filter: *filter,
+                });
                 out.push(Instance {
                     area: xywh(area),
                     shape: xywh(shape),
@@ -201,11 +259,141 @@ pub(crate) fn build(
                             .scaled(scale)
                             .clamped(shape.size.width, shape.size.height),
                     ),
-                    color: [0.0; 4],
+                    color: rgba(*tint),
                     border_color: [0.0; 4],
                     uv,
                     clip,
                     params: [Kind::Image as u32 as f32, 0.0, level, 0.0],
+                });
+            }
+            #[cfg(feature = "svg")]
+            Primitive::Svg {
+                rect,
+                corners,
+                svg,
+                source,
+                tint,
+            } => {
+                let shape = scaled(*rect, scale);
+                if shape.size.is_empty() || source.size.is_empty() {
+                    continue;
+                }
+                let area = shape.expanded(EDGE_MARGIN);
+                let per_x = source.size.width / shape.size.width;
+                let per_y = source.size.height / shape.size.height;
+                let uv = [
+                    source.origin.x - EDGE_MARGIN * per_x,
+                    source.origin.y - EDGE_MARGIN * per_y,
+                    source.right() + EDGE_MARGIN * per_x,
+                    source.bottom() + EDGE_MARGIN * per_y,
+                ];
+                let width = (shape.size.width / source.size.width)
+                    .ceil()
+                    .clamp(1.0, 4096.0) as u32;
+                let height = (shape.size.height / source.size.height)
+                    .ceil()
+                    .clamp(1.0, 4096.0) as u32;
+                texture = Some(BatchTexture::Svg {
+                    svg: svg.clone(),
+                    width,
+                    height,
+                });
+                out.push(Instance {
+                    area: xywh(area),
+                    shape: xywh(shape),
+                    radii: radii(
+                        corners
+                            .scaled(scale)
+                            .clamped(shape.size.width, shape.size.height),
+                    ),
+                    color: rgba(*tint),
+                    border_color: [0.0; 4],
+                    uv,
+                    clip,
+                    params: [Kind::Image as u32 as f32, 0.0, 0.0, 0.0],
+                });
+            }
+            Primitive::Canvas {
+                rect,
+                corners,
+                drawing,
+            } => {
+                let shape = scaled(*rect, scale);
+                if shape.size.is_empty() {
+                    continue;
+                }
+                let area = shape.expanded(EDGE_MARGIN);
+                let per_x = 1.0 / shape.size.width;
+                let per_y = 1.0 / shape.size.height;
+                let uv = [
+                    -EDGE_MARGIN * per_x,
+                    -EDGE_MARGIN * per_y,
+                    1.0 + EDGE_MARGIN * per_x,
+                    1.0 + EDGE_MARGIN * per_y,
+                ];
+                let width = shape.size.width.ceil().clamp(1.0, 4096.0) as u32;
+                let height = shape.size.height.ceil().clamp(1.0, 4096.0) as u32;
+                texture = Some(BatchTexture::Canvas {
+                    drawing: drawing.clone(),
+                    width,
+                    height,
+                });
+                out.push(Instance {
+                    area: xywh(area),
+                    shape: xywh(shape),
+                    radii: radii(
+                        corners
+                            .scaled(scale)
+                            .clamped(shape.size.width, shape.size.height),
+                    ),
+                    color: rgba(Color::WHITE),
+                    border_color: [0.0; 4],
+                    uv,
+                    clip,
+                    params: [Kind::Image as u32 as f32, 0.0, 0.0, 0.0],
+                });
+            }
+            Primitive::Surface {
+                rect,
+                corners,
+                surface,
+            } => {
+                let shape = scaled(*rect, scale);
+                if shape.size.is_empty() {
+                    continue;
+                }
+                let area = shape.expanded(EDGE_MARGIN);
+                let per_x = 1.0 / shape.size.width;
+                let per_y = 1.0 / shape.size.height;
+                let uv = [
+                    -EDGE_MARGIN * per_x,
+                    -EDGE_MARGIN * per_y,
+                    1.0 + EDGE_MARGIN * per_x,
+                    1.0 + EDGE_MARGIN * per_y,
+                ];
+                let width = shape.size.width.ceil().clamp(1.0, 8192.0) as u32;
+                let height = shape.size.height.ceil().clamp(1.0, 8192.0) as u32;
+                let surface_id = surface.id();
+                built.surfaces.push(SurfaceJob {
+                    surface: surface.clone(),
+                    physical_size: [width, height],
+                    logical_size: rect.size,
+                    scale,
+                });
+                texture = Some(BatchTexture::Surface { surface_id });
+                out.push(Instance {
+                    area: xywh(area),
+                    shape: xywh(shape),
+                    radii: radii(
+                        corners
+                            .scaled(scale)
+                            .clamped(shape.size.width, shape.size.height),
+                    ),
+                    color: rgba(Color::WHITE),
+                    border_color: [0.0; 4],
+                    uv,
+                    clip,
+                    params: [Kind::Image as u32 as f32, 0.0, 0.0, 0.0],
                 });
             }
             Primitive::Box { rect, paint } => {
@@ -335,7 +523,12 @@ pub(crate) fn build(
         for instance in &mut out[first as usize..] {
             instance.params[3] = item.opacity;
         }
-        add_to_batches(&mut built.batches, image, backdrop, first..out.len() as u32);
+        add_to_batches(
+            &mut built.batches,
+            texture,
+            backdrop,
+            first..out.len() as u32,
+        );
     }
     built
 }
@@ -343,7 +536,7 @@ pub(crate) fn build(
 /// Extends the last batch when it can take the instances, keeping the painting order.
 fn add_to_batches(
     batches: &mut Vec<Batch>,
-    image: Option<Bitmap>,
+    texture: Option<BatchTexture>,
     backdrop: Option<usize>,
     new: std::ops::Range<u32>,
 ) {
@@ -351,12 +544,12 @@ fn add_to_batches(
         return;
     }
     match batches.last_mut() {
-        // Glyphs and shapes sample no image, so they join whatever batch comes before.
-        Some(last) if backdrop.is_none() && (image.is_none() || last.image == image) => {
+        // Glyphs and shapes sample no texture, so they join whatever batch comes before.
+        Some(last) if backdrop.is_none() && (texture.is_none() || last.texture == texture) => {
             last.instances.end = new.end;
         }
         _ => batches.push(Batch {
-            image,
+            texture,
             backdrop,
             instances: new,
         }),
@@ -488,11 +681,27 @@ mod tests {
         let batches: Vec<_> = built
             .batches
             .iter()
-            .map(|batch| (batch.image.clone(), batch.instances.clone()))
+            .map(|batch| (batch.texture.clone(), batch.instances.clone()))
             .collect();
         assert_eq!(
             batches,
-            [(None, 0..1), (Some(first), 1..4), (Some(second), 4..5)]
+            [
+                (None, 0..1),
+                (
+                    Some(BatchTexture::Bitmap {
+                        bitmap: first,
+                        filter: ImageFilter::Linear
+                    }),
+                    1..4
+                ),
+                (
+                    Some(BatchTexture::Bitmap {
+                        bitmap: second,
+                        filter: ImageFilter::Linear
+                    }),
+                    4..5
+                ),
+            ]
         );
     }
 

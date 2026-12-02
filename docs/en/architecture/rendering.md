@@ -10,7 +10,10 @@ A `Scene` lists primitives in painting order, in logical pixels: later items cov
 - **Shadow:** a soft shadow for a box, with an offset, a blur distance and a spread. A *hollow* one is left out under the box itself.
 - **Backdrop:** a translucent surface: what was drawn behind a box, blurred, with a tint over it.
 - **Stroke:** a line through three points with round ends, such as a check mark or an arrow head.
-- **Image:** part of a `Bitmap` stretched over a rectangle, with rounded corners.
+- **Image:** part of a `Bitmap` stretched over a rectangle, with rounded corners, `Linear` or `Nearest` filtering and an optional color tint.
+- **SVG** (optional `svg` feature): an `Svg` document rasterized at physical display scale via `resvg` and cached in an LRU texture pool.
+- **Canvas:** a recorded 2D vector `CanvasDrawing` (paths, gradients, strokes, transforms, clips) rasterized at physical display scale via `tiny-skia` and cached in the LRU pool.
+- **Surface:** an application-owned `GpuSurface` rendered by a `GpuPainter` into a pooled offscreen `wgpu::Texture` before the main pass, then composited in painting order with rounded corners, clipping, opacity and translucent overlays above it.
 - **Text:** a shaped `TextLayout` from `vitral-text`, a position and a color.
 
 `push_clip` and `pop_clip` clip what is added in between; nested clips intersect. Fully transparent items are left out. `push_opacity` and `push_offset` fade and move what is added in between; each item fades on its own.

@@ -3,10 +3,11 @@
 use super::{Element, Fit, Kind};
 use crate::{
     event::CursorIcon,
+    handles::GpuSurfaceHandle,
     prop::{IntoProp, IntoText},
 };
 use vitral_animation::Transition;
-use vitral_core::{Border, Color, Corners, Outline, Point, Shadow};
+use vitral_core::{Border, Color, Corners, ImageFilter, Outline, Point, Shadow};
 use vitral_theme::Material;
 
 impl Element {
@@ -89,6 +90,34 @@ impl Element {
         if density.is_finite() && density > 0.0 {
             self.pixel_density = density;
         }
+        self
+    }
+
+    /// How a [`bitmap`](crate::bitmap) element's image is sampled when scaled. Has no
+    /// effect on other elements.
+    pub fn filter(mut self, filter: ImageFilter) -> Self {
+        self.image_filter = filter;
+        self
+    }
+
+    /// Multiplies the colors of a [`bitmap`](crate::bitmap) or SVG element by `color`.
+    /// Defaults to white (no tint).
+    pub fn tint(mut self, color: impl IntoProp<Color>) -> Self {
+        self.image_tint = Some(color.into_prop());
+        self
+    }
+
+    /// Keeps a [`gpu_surface`](crate::gpu_surface) redrawing every frame while `continuous`
+    /// is true (e.g. for games, 3D animations or video). Has no effect on other elements.
+    pub fn continuous(mut self, continuous: impl IntoProp<bool>) -> Self {
+        self.surface_continuous = Some(continuous.into_prop());
+        self
+    }
+
+    /// Connects a [`GpuSurfaceHandle`] to a [`gpu_surface`](crate::gpu_surface) so
+    /// application code can trigger redraws on demand.
+    pub fn surface_handle(mut self, handle: GpuSurfaceHandle) -> Self {
+        self.surface_handle = Some(handle);
         self
     }
 

@@ -126,10 +126,10 @@ fn shade(in: VsOut) -> vec4<f32> {
     }
 
     if (kind > 4.5) {
-        // An image, with the box's rounded corners. Past its edges, nothing.
+        // An image, with the box's rounded corners and tint. Past its edges, nothing.
         let half_size = in.shape.zw * 0.5;
         let edge = rounded_box_distance(p - (in.shape.xy + half_size), half_size, in.radii);
-        return image * clamp(0.5 - edge, 0.0, 1.0);
+        return image * premultiply(in.color) * clamp(0.5 - edge, 0.0, 1.0);
     }
 
     if (kind > 3.5) {

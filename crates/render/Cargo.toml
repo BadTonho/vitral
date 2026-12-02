@@ -10,9 +10,16 @@ readme.workspace = true
 keywords.workspace = true
 categories.workspace = true
 
+[features]
+default = []
+# Parse and rasterize SVG documents via resvg.
+svg = ["dep:resvg"]
+
 [dependencies]
 bytemuck.workspace = true
 pollster.workspace = true
+resvg = { workspace = true, optional = true }
+tiny-skia.workspace = true
 vitral-core.workspace = true
 vitral-text.workspace = true
 wgpu.workspace = true

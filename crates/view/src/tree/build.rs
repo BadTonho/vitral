@@ -108,6 +108,10 @@ fn build_in_scope(tree: &Shared, element: Element, parent: Option<ElementId>) ->
         stroke_width,
         fit,
         pixel_density,
+        image_filter,
+        image_tint,
+        surface_continuous,
+        surface_handle,
         text: text_parts,
         text_base,
         text_bindings,
@@ -126,6 +130,7 @@ fn build_in_scope(tree: &Shared, element: Element, parent: Option<ElementId>) ->
         overlay: attached,
         children,
         handlers,
+        drag,
         input,
         bindings,
         binding_errors,
@@ -145,6 +150,10 @@ fn build_in_scope(tree: &Shared, element: Element, parent: Option<ElementId>) ->
     let mut content = None;
     let mut points = None;
     let mut image = None;
+    #[cfg(feature = "svg")]
+    let mut svg_prop = None;
+    let mut canvas_draw = None;
+    let mut canvas_size = None;
     let mut editor_spec = None;
     let mut children_fn = None;
     let node_kind = match kind {
@@ -155,8 +164,32 @@ fn build_in_scope(tree: &Shared, element: Element, parent: Option<ElementId>) ->
                 bitmap: None,
                 fit,
                 density: pixel_density,
+                filter: image_filter,
+                tint: vitral_core::Color::WHITE,
             }))
         }
+        #[cfg(feature = "svg")]
+        Kind::Svg(source) => {
+            svg_prop = Some(source);
+            NodeKind::Svg(Box::new(super::node::SvgState {
+                svg: None,
+                fit,
+                tint: vitral_core::Color::WHITE,
+            }))
+        }
+        Kind::Canvas(draw) => {
+            let size = vitral_reactive::signal(vitral_core::Size::default());
+            canvas_draw = Some(draw);
+            canvas_size = Some(size);
+            NodeKind::Canvas(Box::new(super::node::CanvasState {
+                size,
+                drawing: vitral_render::CanvasDrawing::empty(),
+            }))
+        }
+        Kind::Surface(surface) => NodeKind::Surface(Box::new(super::node::SurfaceState {
+            surface,
+            continuous: false,
+        })),
         Kind::Stroke(path) => {
             points = Some(path);
             NodeKind::Stroke {
@@ -243,6 +276,7 @@ fn build_in_scope(tree: &Shared, element: Element, parent: Option<ElementId>) ->
             parent,
             children: Vec::new(),
             handlers,
+            drag,
             input,
             bindings,
             focus,
@@ -295,6 +329,70 @@ fn build_in_scope(tree: &Shared, element: Element, parent: Option<ElementId>) ->
                 Change::Paint
             } else {
                 Change::Measure
+            }
+        });
+    }
+    #[cfg(feature = "svg")]
+    if let Some(svg_prop) = svg_prop {
+        bind(tree, id, svg_prop, |node, value| {
+            let NodeKind::Svg(state) = &mut node.kind else {
+                return Change::Paint;
+            };
+            let before = state.natural_size();
+            state.svg = Some(value);
+            if state.natural_size() == before {
+                Change::Paint
+            } else {
+                Change::Measure
+            }
+        });
+    }
+    if let Some(tint) = image_tint {
+        bind(tree, id, tint, |node, value| {
+            match &mut node.kind {
+                NodeKind::Image(state) => state.tint = value,
+                #[cfg(feature = "svg")]
+                NodeKind::Svg(state) => state.tint = value,
+                _ => {}
+            }
+            Change::Paint
+        });
+    }
+    if let (Some(mut draw), Some(size_signal)) = (canvas_draw, canvas_size) {
+        let weak = Rc::downgrade(tree);
+        vitral_reactive::effect(move || {
+            let size = size_signal.get();
+            if size.is_empty() {
+                return;
+            }
+            let mut painter = vitral_render::Painter::new();
+            draw(&mut painter, size);
+            let drawing = painter.finish();
+            if let Some(tree) = weak.upgrade() {
+                let mut inner = tree.borrow_mut();
+                if let Some(node) = inner.nodes.get_mut(id)
+                    && let NodeKind::Canvas(state) = &mut node.kind
+                {
+                    state.drawing = drawing;
+                    inner.needs_paint = true;
+                }
+            }
+        });
+    }
+    if let Some(continuous) = surface_continuous {
+        bind(tree, id, continuous, |node, value| {
+            if let NodeKind::Surface(state) = &mut node.kind {
+                state.continuous = value;
+            }
+            Change::Paint
+        });
+    }
+    if let Some(handle) = surface_handle {
+        let weak = Rc::downgrade(tree);
+        vitral_reactive::effect(move || {
+            let _ = handle.tick.get();
+            if let Some(tree) = weak.upgrade() {
+                tree.borrow_mut().needs_paint = true;
             }
         });
     }

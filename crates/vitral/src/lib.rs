@@ -30,9 +30,11 @@
 //!
 //! The crates behind this one are also available as modules, for less common needs.
 
+#[cfg(feature = "images")]
+pub use vitral_core::ImageDecodeError;
 pub use vitral_core::{
-    Bitmap, BitmapError, Border, Color, Corners, Edges, Outline, ParseColorError, Point, Rect,
-    Shadow, Size,
+    Bitmap, BitmapError, Border, Color, Corners, Edges, ImageFilter, Outline, ParseColorError,
+    Point, Rect, Shadow, Size,
 };
 pub use vitral_platform::{App, Error, PreferencesError, WindowOptions};
 
@@ -61,22 +63,32 @@ pub type Result<T = (), E = Error> = std::result::Result<T, E>;
 /// What most applications need: `use vitral::prelude::*;`.
 pub mod prelude {
     pub use vitral_core::{
-        Bitmap, Border, Color, Corners, Edges, Outline, Point, Rect, Shadow, Size,
+        Bitmap, Border, Color, Corners, Edges, ImageFilter, Outline, Point, Rect, Shadow, Size,
     };
     pub use vitral_layout::{Align, Inset, Justify, Length, Track};
     pub use vitral_platform::{App, WindowOptions};
     pub use vitral_reactive::{Memo, Signal, batch, effect, memo, signal};
+    pub use vitral_render::{
+        CanvasDrawing, ColorStop, FillRule, GpuFrameContext, GpuPainter, GpuSurface, LineCap,
+        LineJoin, Paint, Painter, Path, PathBuilder, StrokeStyle, Transform2D,
+    };
+    #[cfg(feature = "svg")]
+    pub use vitral_render::{Svg, SvgError};
     pub use vitral_text::FontFamily;
     pub use vitral_theme::{Mode, StateStyle, TextRole, Theme, Variant};
+    #[cfg(feature = "svg")]
+    pub use vitral_view::svg;
     pub use vitral_view::{
         Corner, Easing, OverlayMotion, Placement, Spring, Transition, WindowHandle, animated,
         use_file_dialog, use_timers, use_window, use_windows,
     };
     pub use vitral_view::{
-        CursorIcon, EditAction, Element, Fit, FocusHandle, Interaction, ItemHeight, KeyEvent,
-        Keymap, MouseButton, Orientation, PointerEvent, Propagation, ScrollAxes, ScrollHandle,
-        ThemeChoice, View, column, container, dynamic, empty, for_each, row, text, text_edit,
-        use_clipboard, use_theme, use_theme_choice, virtual_list,
+        CursorIcon, DragEndEvent, DragEvent, DragPayload, DragStart, DropEffect, EditAction,
+        Element, FileDropEvent, Fit, FocusHandle, GpuSurfaceHandle, Interaction, ItemHeight,
+        KeyEvent, Keymap, MouseButton, Orientation, PointerEvent, Propagation, ScrollAxes,
+        ScrollHandle, ThemeChoice, View, bitmap, canvas, column, container, dynamic, empty,
+        for_each, gpu_surface, row, text, text_edit, use_clipboard, use_theme, use_theme_choice,
+        virtual_list,
     };
     pub use vitral_widgets::{
         Binding, Emphasis, Look, Menu, MenuItem, NumberFormat, SelectOption, Toast, ToastKind,
@@ -84,4 +96,6 @@ pub mod prelude {
         progress_bar, provide_look, radio, radio_group, select, slider, switch, text_field,
         toast_host, toaster,
     };
+    #[cfg(feature = "svg")]
+    pub use vitral_widgets::{SvgImage, svg_image};
 }

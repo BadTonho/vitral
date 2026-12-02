@@ -9,7 +9,8 @@ use crate::{
     action::Keymap,
     animation::Timeline,
     builder::{
-        Fit, FocusOptions, Handlers, InputHandlers, ScrollAxes, TextHandler, TextStyleParts,
+        DragHandlers, Fit, FocusOptions, Handlers, InputHandlers, ScrollAxes, TextHandler,
+        TextStyleParts,
     },
     control::{ElementRef, SharedControl},
     event::{CursorIcon, KeyEvent, Modifiers, MouseButton},
@@ -20,10 +21,12 @@ use crate::{
 use slotmap::SlotMap;
 use std::{cell::RefCell, rc::Rc, time::Duration};
 use vitral_animation::Transition;
-use vitral_core::{Bitmap, Color, Outline, Point, Shadow, Size};
+use vitral_core::{Bitmap, Color, ImageFilter, Outline, Point, Shadow, Size};
 use vitral_layout::{Display, LayoutStyle, LayoutTree};
 use vitral_reactive::Signal;
-use vitral_render::BoxPaint;
+#[cfg(feature = "svg")]
+use vitral_render::Svg;
+use vitral_render::{BoxPaint, CanvasDrawing, GpuSurface};
 use vitral_text::{EditBuffer, TextStyle, TextSystem};
 use vitral_theme::{InteractionState, Material, Theme};
 
@@ -56,6 +59,8 @@ pub(crate) struct ImageState {
     pub bitmap: Option<Bitmap>,
     pub fit: Fit,
     pub density: f32,
+    pub filter: ImageFilter,
+    pub tint: Color,
 }
 
 impl ImageState {
@@ -91,11 +96,66 @@ impl ImageState {
     }
 }
 
+/// An SVG element.
+#[cfg(feature = "svg")]
+pub(crate) struct SvgState {
+    pub svg: Option<Svg>,
+    pub fit: Fit,
+    pub tint: Color,
+}
+
+#[cfg(feature = "svg")]
+impl SvgState {
+    pub fn natural_size(&self) -> Size {
+        self.svg.as_ref().map_or(Size::default(), Svg::size)
+    }
+
+    pub fn measure(&self, width: Option<f32>, height: Option<f32>, max_width: Option<f32>) -> Size {
+        let natural = self.natural_size();
+        if natural.is_empty() {
+            return natural;
+        }
+        let ratio = natural.width / natural.height;
+        match (width, height) {
+            (Some(width), Some(height)) => Size::new(width, height),
+            (Some(width), None) => Size::new(width, width / ratio),
+            (None, Some(height)) => Size::new(height * ratio, height),
+            (None, None) => {
+                let width = max_width
+                    .filter(|max| *max > 0.0)
+                    .map_or(natural.width, |max| natural.width.min(max));
+                Size::new(width, width / ratio)
+            }
+        }
+    }
+}
+
+/// A reactive 2D vector canvas element.
+pub(crate) struct CanvasState {
+    pub size: Signal<Size>,
+    pub drawing: CanvasDrawing,
+}
+
+/// An application-owned `wgpu` surface element.
+pub(crate) struct SurfaceState {
+    pub surface: GpuSurface,
+    pub continuous: bool,
+}
+
 pub(crate) enum NodeKind {
     Container,
-    Text { content: String },
-    Stroke { points: [Point; 3], width: f32 },
+    Text {
+        content: String,
+    },
+    Stroke {
+        points: [Point; 3],
+        width: f32,
+    },
     Image(Box<ImageState>),
+    #[cfg(feature = "svg")]
+    Svg(Box<SvgState>),
+    Canvas(Box<CanvasState>),
+    Surface(Box<SurfaceState>),
     Editor(Box<EditorState>),
 }
 
@@ -132,6 +192,7 @@ pub(crate) struct Node {
     pub parent: Option<ElementId>,
     pub children: Vec<ElementId>,
     pub handlers: Handlers,
+    pub drag: DragHandlers,
     pub input: InputHandlers,
     pub bindings: Vec<crate::action::KeyBinding>,
     pub focus: FocusOptions,
@@ -150,6 +211,10 @@ pub(crate) struct Node {
 impl Node {
     /// Whether the node's size comes from its content, measured by the text system.
     pub fn is_measured(&self) -> bool {
+        #[cfg(feature = "svg")]
+        if matches!(self.kind, NodeKind::Svg(_)) {
+            return true;
+        }
         matches!(
             self.kind,
             NodeKind::Text { .. } | NodeKind::Editor(_) | NodeKind::Image(_)
@@ -277,6 +342,8 @@ pub(crate) struct Inner {
     pub modifiers_held: Modifiers,
     pub clicks: ClickTracker,
     pub drag: Option<Drag>,
+    pub dnd: Option<super::drag::DndState>,
+    pub file_drag: super::drag::FileDragState,
     /// The keystrokes of a shortcut typed so far, such as the first half of Ctrl+K Ctrl+S.
     pub pending_chord: Vec<KeyEvent>,
     pub keymap: Keymap,

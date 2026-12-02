@@ -59,6 +59,11 @@ fn typed_text(event: &KeyEvent) -> Option<&str> {
 
 /// A key was pressed. Returns whether something used it.
 pub(crate) fn key_down(tree: &Shared, event: &KeyEvent) -> bool {
+    if event.key == crate::event::Key::Named(crate::event::NamedKey::Escape)
+        && super::drag::cancel(tree)
+    {
+        return true;
+    }
     let chain = tree.borrow().focus_chain();
     // 1. Key handlers, from the focused element up.
     for &id in &chain {

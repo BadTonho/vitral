@@ -10,7 +10,10 @@ Uma `Scene` lista primitivas em ordem de pintura, em pixels lógicos: itens post
 - **Sombra:** uma sombra suave para uma caixa, com deslocamento, distância de desfoque e expansão. Uma sombra *oca* fica de fora embaixo da própria caixa.
 - **Fundo desfocado:** uma superfície translúcida: o que foi desenhado atrás de uma caixa, desfocado, com uma tinta por cima.
 - **Traço:** uma linha por três pontos com pontas arredondadas, como a marca de um checkbox ou a ponta de uma seta.
-- **Imagem:** parte de um `Bitmap` esticada sobre um retângulo, com cantos arredondados.
+- **Imagem:** parte de um `Bitmap` esticada sobre um retângulo, com cantos arredondados, filtragem `Linear` ou `Nearest` e tintagem opcional.
+- **SVG** (feature opcional `svg`): um documento `Svg` rasterizado na escala física da janela via `resvg` e mantido em cache LRU na GPU.
+- **Canvas:** um `CanvasDrawing` vetorial 2D (caminhos, gradientes, traços, transformações, recorte) rasterizado na escala física via `tiny-skia` e mantido no cache LRU.
+- **Superfície:** uma `GpuSurface` da própria aplicação renderizada por um `GpuPainter` em uma `wgpu::Texture` offscreen antes da passada principal e composta em ordem de pintura com cantos arredondados, recorte, opacidade e superfícies translúcidas por cima.
 - **Texto:** um `TextLayout` já modelado pelo `vitral-text`, uma posição e uma cor.
 
 `push_clip` e `pop_clip` recortam o que é adicionado entre eles; recortes aninhados se intersectam. Itens totalmente transparentes ficam de fora. `push_opacity` e `push_offset` esmaecem e deslocam o que é adicionado entre eles; cada item esmaece por conta própria.

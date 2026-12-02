@@ -43,6 +43,8 @@ pub(crate) struct OpenWindow {
     pub ime_password: bool,
     pub ime_area: Option<Rect>,
     pub cursor_icon: CursorIcon,
+    /// OS files currently hovered over this window.
+    pub hovered_files: Vec<std::path::PathBuf>,
     /// When the tree asked to be drawn again, such as for the caret blink.
     pub wake_at: Option<Instant>,
 }

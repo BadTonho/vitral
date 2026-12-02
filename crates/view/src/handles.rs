@@ -20,6 +20,33 @@ pub(crate) enum FocusRequest {
     Blur,
 }
 
+/// Controls redraws of a [`gpu_surface`](crate::gpu_surface) element.
+///
+/// Cheap and `Copy`, backed by a signal. Call [`GpuSurfaceHandle::request_redraw`] when
+/// application state inside a custom `wgpu` renderer changes and the surface should paint
+/// a new frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GpuSurfaceHandle {
+    pub(crate) tick: Signal<u64>,
+}
+
+impl GpuSurfaceHandle {
+    pub fn new() -> Self {
+        Self { tick: signal(0) }
+    }
+
+    /// Asks the window to repaint the surface on the next frame.
+    pub fn request_redraw(self) {
+        self.tick.update(|n| *n = n.wrapping_add(1));
+    }
+}
+
+impl Default for GpuSurfaceHandle {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Keyboard focus of one element: attach it with [`Element::focus`](crate::Element::focus),
 /// then read or change the focus from anywhere.
 ///

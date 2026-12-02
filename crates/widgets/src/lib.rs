@@ -42,6 +42,8 @@ mod progress;
 mod range;
 mod select;
 mod slider;
+#[cfg(feature = "svg")]
+mod svg;
 mod text_field;
 mod toast;
 mod toggle;
@@ -64,6 +66,8 @@ pub use popover::{Popover, PopoverParts, popover};
 pub use progress::{ProgressBar, ProgressParts, progress_bar};
 pub use select::{Select, SelectListParts, SelectOption, SelectOptionParts, SelectParts, select};
 pub use slider::{Slider, SliderParts, slider};
+#[cfg(feature = "svg")]
+pub use svg::{SvgImage, svg_image};
 pub use text_field::{TextField, TextFieldParts, text_field};
 pub use toast::{
     Toast, ToastHost, ToastId, ToastKind, ToastParts, ToastStackParts, Toaster, toast_host, toaster,

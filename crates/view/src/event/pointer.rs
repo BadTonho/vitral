@@ -64,6 +64,7 @@ pub enum CursorIcon {
     Text,
     Crosshair,
     Move,
+    Copy,
     Grab,
     Grabbing,
     NotAllowed,

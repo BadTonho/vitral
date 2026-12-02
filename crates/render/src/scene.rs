@@ -1,6 +1,9 @@
 //! The list of things to draw.
 
-use vitral_core::{Bitmap, Border, Color, Corners, Point, Rect, Shadow};
+#[cfg(feature = "svg")]
+use crate::svg::Svg;
+use crate::{canvas::CanvasDrawing, surface::GpuSurface};
+use vitral_core::{Bitmap, Border, Color, Corners, ImageFilter, Point, Rect, Shadow};
 use vitral_text::TextLayout;
 
 /// How a box is filled and outlined.
@@ -46,6 +49,29 @@ pub enum Primitive {
         corners: Corners,
         bitmap: Bitmap,
         source: Rect,
+        filter: ImageFilter,
+        tint: Color,
+    },
+    /// An SVG document stretched over `rect`, rasterized at display scale.
+    #[cfg(feature = "svg")]
+    Svg {
+        rect: Rect,
+        corners: Corners,
+        svg: Svg,
+        source: Rect,
+        tint: Color,
+    },
+    /// A 2D vector drawing rasterized at display scale over `rect`.
+    Canvas {
+        rect: Rect,
+        corners: Corners,
+        drawing: CanvasDrawing,
+    },
+    /// An application-owned `wgpu` surface composited over `rect`.
+    Surface {
+        rect: Rect,
+        corners: Corners,
+        surface: GpuSurface,
     },
     /// Shaped text with its top-left corner at `origin`.
     Text {
@@ -61,7 +87,11 @@ impl Primitive {
             Primitive::Box { rect, .. }
             | Primitive::Shadow { rect, .. }
             | Primitive::Backdrop { rect, .. }
-            | Primitive::Image { rect, .. } => *rect = rect.translated(by),
+            | Primitive::Image { rect, .. }
+            | Primitive::Canvas { rect, .. }
+            | Primitive::Surface { rect, .. } => *rect = rect.translated(by),
+            #[cfg(feature = "svg")]
+            Primitive::Svg { rect, .. } => *rect = rect.translated(by),
             Primitive::Stroke { points, .. } => *points = points.map(|point| point + by),
             Primitive::Text { origin, .. } => *origin = *origin + by,
         }
@@ -220,12 +250,70 @@ impl Scene {
     /// Adds the part `source` of an image, in fractions of it, stretched over `rect`.
     /// Empty areas are skipped.
     pub fn draw_image(&mut self, rect: Rect, corners: Corners, bitmap: Bitmap, source: Rect) {
-        if !rect.size.is_empty() && !source.size.is_empty() {
+        self.draw_image_with(
+            rect,
+            corners,
+            bitmap,
+            source,
+            ImageFilter::Linear,
+            Color::WHITE,
+        );
+    }
+
+    /// Like [`Scene::draw_image`], with a sampling filter and a color tint.
+    pub fn draw_image_with(
+        &mut self,
+        rect: Rect,
+        corners: Corners,
+        bitmap: Bitmap,
+        source: Rect,
+        filter: ImageFilter,
+        tint: Color,
+    ) {
+        if !rect.size.is_empty() && !source.size.is_empty() && tint.a > 0.0 {
             self.push(Primitive::Image {
                 rect,
                 corners,
                 bitmap,
                 source,
+                filter,
+                tint,
+            });
+        }
+    }
+
+    /// Adds the part `source` of an SVG document, in fractions of it, over `rect`.
+    #[cfg(feature = "svg")]
+    pub fn draw_svg(&mut self, rect: Rect, corners: Corners, svg: Svg, source: Rect, tint: Color) {
+        if !rect.size.is_empty() && !source.size.is_empty() && tint.a > 0.0 {
+            self.push(Primitive::Svg {
+                rect,
+                corners,
+                svg,
+                source,
+                tint,
+            });
+        }
+    }
+
+    /// Adds a 2D vector [`CanvasDrawing`] over `rect`.
+    pub fn draw_canvas(&mut self, rect: Rect, corners: Corners, drawing: CanvasDrawing) {
+        if !rect.size.is_empty() && !drawing.is_empty() {
+            self.push(Primitive::Canvas {
+                rect,
+                corners,
+                drawing,
+            });
+        }
+    }
+
+    /// Adds an application-owned [`GpuSurface`] composited over `rect`.
+    pub fn draw_surface(&mut self, rect: Rect, corners: Corners, surface: GpuSurface) {
+        if !rect.size.is_empty() {
+            self.push(Primitive::Surface {
+                rect,
+                corners,
+                surface,
             });
         }
     }

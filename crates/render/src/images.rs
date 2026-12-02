@@ -1,7 +1,7 @@
 //! Preparing images for the GPU, and keeping their textures. No GPU code but the types the
 //! cache holds.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, hash::Hash};
 use vitral_core::Bitmap;
 
 /// How many bytes of image textures are kept for images not drawn in the last frame.
@@ -83,14 +83,14 @@ struct Entry<T> {
     used: u64,
 }
 
-/// Textures by image, dropping those not drawn lately when they take too much memory.
-pub(crate) struct Cache<T> {
-    entries: HashMap<u64, Entry<T>>,
+/// Textures by key, dropping those not drawn lately when they take too much memory.
+pub(crate) struct Cache<K, T> {
+    entries: HashMap<K, Entry<T>>,
     bytes: u64,
     frame: u64,
 }
 
-impl<T> Default for Cache<T> {
+impl<K, T> Default for Cache<K, T> {
     fn default() -> Self {
         Self {
             entries: HashMap::new(),
@@ -100,13 +100,13 @@ impl<T> Default for Cache<T> {
     }
 }
 
-impl<T> Cache<T> {
+impl<K: Eq + Hash + Copy, T> Cache<K, T> {
     pub fn begin_frame(&mut self) {
         self.frame += 1;
     }
 
-    /// Marks the image as drawn in this frame. Returns whether it is kept already.
-    pub fn use_image(&mut self, id: u64) -> bool {
+    /// Marks the entry as drawn in this frame. Returns whether it is kept already.
+    pub fn use_key(&mut self, id: K) -> bool {
         match self.entries.get_mut(&id) {
             Some(entry) => {
                 entry.used = self.frame;
@@ -116,7 +116,7 @@ impl<T> Cache<T> {
         }
     }
 
-    pub fn insert(&mut self, id: u64, value: T, bytes: u64) {
+    pub fn insert(&mut self, id: K, value: T, bytes: u64) {
         let entry = Entry {
             value,
             bytes,
@@ -128,23 +128,23 @@ impl<T> Cache<T> {
         }
     }
 
-    pub fn get(&self, id: u64) -> Option<&T> {
+    pub fn get(&self, id: K) -> Option<&T> {
         self.entries.get(&id).map(|entry| &entry.value)
     }
 
-    /// Forgets the images drawn longest ago until `budget` is met. Those of this frame
+    /// Forgets the entries drawn longest ago until `budget` is met. Those of this frame
     /// stay, however large.
     pub fn evict(&mut self, budget: u64) {
         if self.bytes <= budget {
             return;
         }
-        let mut old: Vec<(u64, u64)> = self
+        let mut old: Vec<(u64, K)> = self
             .entries
             .iter()
             .filter(|(_, entry)| entry.used < self.frame)
             .map(|(id, entry)| (entry.used, *id))
             .collect();
-        old.sort_unstable();
+        old.sort_unstable_by_key(|(used, _)| *used);
         for (_, id) in old {
             if self.bytes <= budget {
                 break;
@@ -197,7 +197,7 @@ mod tests {
             cache.insert(id, id, 10);
         }
         cache.begin_frame();
-        assert!(cache.use_image(1));
+        assert!(cache.use_key(1));
         cache.evict(25);
         assert_eq!(cache.len(), 2);
         assert!(cache.get(2).is_none());

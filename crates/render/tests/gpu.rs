@@ -383,3 +383,137 @@ fn a_surface_over_nothing_but_the_background_still_draws() {
         assert!(close(image.pixel(44, 44).unwrap(), [255, 255, 255, 255]));
     }
 }
+
+#[test]
+fn nearest_filter_and_tint_on_images() {
+    use vitral_core::{Bitmap, ImageFilter};
+    // 2x1 white + red pixels scaled up to 40x20 with Nearest and tinted blue.
+    let bitmap = Bitmap::from_rgba8(2, 1, vec![255, 255, 255, 255, 255, 0, 0, 255]).unwrap();
+    let mut scene = Scene::new();
+    scene.draw_image_with(
+        Rect::new(0.0, 0.0, 40.0, 20.0),
+        Corners::default(),
+        bitmap,
+        Rect::new(0.0, 0.0, 1.0, 1.0),
+        ImageFilter::Nearest,
+        Color::rgba(0.0, 0.5, 1.0, 1.0),
+    );
+    let Some(image) = render(&scene, &mut text_system(), 40, 1.0) else {
+        return;
+    };
+    // Left half: white * (0, 0.5, 1.0) = (0, 128, 255).
+    assert!(close(image.pixel(10, 10).unwrap(), [0, 128, 255, 255]));
+    // Right half: red * (0, 0.5, 1.0) = (0, 0, 0) with sharp nearest boundary right at x=21.
+    assert!(close(image.pixel(21, 10).unwrap(), [0, 0, 0, 255]));
+}
+
+#[cfg(feature = "svg")]
+#[test]
+fn svg_renders_crisp_at_hidpi() {
+    use vitral_render::Svg;
+    let doc = Svg::from_str(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20">
+            <rect x="0" y="0" width="20" height="20" fill="#ffffff"/>
+        </svg>"##,
+    )
+    .expect("valid svg");
+    let mut scene = Scene::new();
+    scene.draw_svg(
+        Rect::new(4.0, 4.0, 20.0, 20.0),
+        Corners::default(),
+        doc,
+        Rect::new(0.0, 0.0, 1.0, 1.0),
+        Color::rgba(0.0, 1.0, 0.0, 1.0),
+    );
+    let Some(image) = render(&scene, &mut text_system(), 60, 2.0) else {
+        return;
+    };
+    // At 2x scale, logical (14, 14) is physical (28, 28): white SVG tinted green.
+    assert!(close(image.pixel(28, 28).unwrap(), [0, 255, 0, 255]));
+    // Outside the SVG is the clear color (white).
+    assert!(close(image.pixel(2, 2).unwrap(), [255, 255, 255, 255]));
+}
+
+#[test]
+fn canvas_renders_vector_shapes_and_gradients() {
+    use vitral_render::{ColorStop, Paint, Painter, StrokeStyle};
+    let mut painter = Painter::new();
+    painter.fill_rect(
+        Rect::new(0.0, 0.0, 40.0, 40.0),
+        Paint::LinearGradient {
+            start: Point::new(0.0, 0.0),
+            end: Point::new(40.0, 0.0),
+            stops: vec![
+                ColorStop::new(0.0, Color::rgba(1.0, 0.0, 0.0, 1.0)),
+                ColorStop::new(1.0, Color::rgba(0.0, 0.0, 1.0, 1.0)),
+            ],
+        },
+    );
+    painter.draw_line(
+        Point::new(0.0, 20.0),
+        Point::new(40.0, 20.0),
+        Color::rgba(0.0, 1.0, 0.0, 1.0),
+        StrokeStyle::new(4.0),
+    );
+    let mut scene = Scene::new();
+    scene.draw_canvas(
+        Rect::new(4.0, 4.0, 40.0, 40.0),
+        Corners::default(),
+        painter.finish(),
+    );
+    let Some(image) = render(&scene, &mut text_system(), 48, 1.0) else {
+        return;
+    };
+    // Left top of gradient is mostly red.
+    let left = image.pixel(6, 10).unwrap();
+    assert!(left[0] > 200 && left[2] < 50, "left={left:?}");
+    // Right top of gradient is mostly blue.
+    let right = image.pixel(42, 10).unwrap();
+    assert!(right[2] > 200 && right[0] < 50, "right={right:?}");
+    // Middle horizontal green stroke at y = 4 + 20 = 24.
+    assert!(close(image.pixel(24, 24).unwrap(), [0, 255, 0, 255]));
+}
+
+#[test]
+fn custom_gpu_surface_composites_with_corners_and_backdrop() {
+    use vitral_render::{GpuFrameContext, GpuSurface, wgpu};
+    let surface = GpuSurface::new(|cx: &mut GpuFrameContext<'_>| {
+        let _pass = cx.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("custom test pass"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: cx.target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color {
+                        r: 0.0,
+                        g: 0.0,
+                        b: 1.0,
+                        a: 1.0,
+                    }),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        });
+    });
+    let mut scene = Scene::new();
+    scene.draw_surface(Rect::new(4.0, 4.0, 40.0, 40.0), Corners::all(8.0), surface);
+    // Translucent overlay on top of the custom wgpu surface.
+    scene.draw_backdrop(
+        Rect::new(24.0, 12.0, 16.0, 16.0),
+        Corners::default(),
+        4.0,
+        Color::rgba(1.0, 0.0, 0.0, 0.5),
+    );
+    let Some(image) = render(&scene, &mut text_system(), 48, 1.0) else {
+        return;
+    };
+    // Uncovered part of custom surface is solid blue.
+    assert!(close(image.pixel(14, 24).unwrap(), [0, 0, 255, 255]));
+    // Rounded corner outside the arc stays white background.
+    assert!(close(image.pixel(4, 4).unwrap(), [255, 255, 255, 255]));
+    // Under the translucent red backdrop over blue surface: blended purple-ish.
+    let over = image.pixel(32, 20).unwrap();
+    assert!(over[0] > 100 && over[2] > 100, "over={over:?}");
+}

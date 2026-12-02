@@ -5,7 +5,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.0.5"
+version = "0.0.6"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
@@ -28,19 +28,22 @@ cosmic-text = "0.19.0"
 slotmap = "1.1.1"
 unicode-segmentation = "1.13.3"
 arboard = { version = "3.6.1", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
+tiny-skia = "0.11"
+resvg = { version = "0.45", default-features = false }
 windows = "0.62.2"
 zbus = "5.19.0"
 objc2 = "0.6.5"
 objc2-foundation = { version = "0.3.2", default-features = false }
 objc2-app-kit = { version = "0.3.2", default-features = false }
-vitral-core = { path = "crates/core", version = "0.0.5" }
-vitral-animation = { path = "crates/animation", version = "0.0.5" }
-vitral-reactive = { path = "crates/reactive", version = "0.0.5" }
-vitral-text = { path = "crates/text", version = "0.0.5" }
-vitral-layout = { path = "crates/layout", version = "0.0.5" }
-vitral-render = { path = "crates/render", version = "0.0.5" }
-vitral-theme = { path = "crates/theme", version = "0.0.5" }
-vitral-view = { path = "crates/view", version = "0.0.5" }
-vitral-a11y = { path = "crates/a11y", version = "0.0.5" }
-vitral-platform = { path = "crates/platform", version = "0.0.5" }
-vitral-widgets = { path = "crates/widgets", version = "0.0.5", default-features = false }
+vitral-core = { path = "crates/core", version = "0.0.6" }
+vitral-animation = { path = "crates/animation", version = "0.0.6" }
+vitral-reactive = { path = "crates/reactive", version = "0.0.6" }
+vitral-text = { path = "crates/text", version = "0.0.6" }
+vitral-layout = { path = "crates/layout", version = "0.0.6" }
+vitral-render = { path = "crates/render", version = "0.0.6" }
+vitral-theme = { path = "crates/theme", version = "0.0.6" }
+vitral-view = { path = "crates/view", version = "0.0.6" }
+vitral-a11y = { path = "crates/a11y", version = "0.0.6" }
+vitral-platform = { path = "crates/platform", version = "0.0.6" }
+vitral-widgets = { path = "crates/widgets", version = "0.0.6", default-features = false }

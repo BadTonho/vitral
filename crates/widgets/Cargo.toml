@@ -14,6 +14,8 @@ categories.workspace = true
 default = ["vitral-look"]
 # Vitral's own look, used by every component unless the application provides another.
 vitral-look = []
+# SVG widget backed by resvg.
+svg = ["vitral-view/svg"]
 
 [dependencies]
 vitral-core.workspace = true

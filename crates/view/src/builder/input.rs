@@ -4,7 +4,10 @@ use super::Element;
 use crate::{
     action::{KeyBinding, Keymap},
     control::{Control, ElementRef},
-    event::{KeyEvent, PointerEvent, Propagation},
+    event::{
+        DragEndEvent, DragEvent, DragStart, DropEffect, FileDropEvent, KeyEvent, PointerEvent,
+        Propagation,
+    },
     handles::{FocusHandle, Interaction},
     overlay::Overlay,
     prop::{IntoProp, IntoText},
@@ -57,6 +60,68 @@ impl Element {
     /// window coordinates.
     pub fn on_context_menu(mut self, handler: impl FnMut(Point) + 'static) -> Self {
         self.input.context_menu = Some(Box::new(handler));
+        self
+    }
+
+    // ---- drag and drop ------------------------------------------------------------------
+
+    /// Makes this element a drag source. Called once the pointer moves past the drag
+    /// threshold while the left button is held; return `Some(DragStart)` to start dragging.
+    pub fn on_drag_start(
+        mut self,
+        handler: impl FnMut(&PointerEvent) -> Option<DragStart> + 'static,
+    ) -> Self {
+        self.drag.drag_start = Some(Box::new(handler));
+        self
+    }
+
+    /// Runs on the drag source when a drag finishes or is cancelled.
+    pub fn on_drag_end(mut self, handler: impl FnMut(&DragEndEvent) + 'static) -> Self {
+        self.drag.drag_end = Some(Box::new(handler));
+        self
+    }
+
+    /// Runs on a drop target when a dragged payload first enters it.
+    pub fn on_drag_enter(mut self, handler: impl FnMut(&DragEvent) + 'static) -> Self {
+        self.drag.drag_enter = Some(Box::new(handler));
+        self
+    }
+
+    /// Runs while a dragged payload moves over this element. Return [`DropEffect::Move`] or
+    /// [`DropEffect::Copy`] to accept the payload, or [`DropEffect::None`] to reject it.
+    pub fn on_drag_over(mut self, handler: impl FnMut(&DragEvent) -> DropEffect + 'static) -> Self {
+        self.drag.drag_over = Some(Box::new(handler));
+        self
+    }
+
+    /// Runs on a drop target when a dragged payload leaves it without dropping.
+    pub fn on_drag_leave(mut self, handler: impl FnMut() + 'static) -> Self {
+        self.drag.drag_leave = Some(Box::new(handler));
+        self
+    }
+
+    /// Runs when a dragged payload is released over this element and was accepted.
+    pub fn on_drop(mut self, handler: impl FnMut(&DragEvent) -> DropEffect + 'static) -> Self {
+        self.drag.drop = Some(Box::new(handler));
+        self
+    }
+
+    /// Runs when files from the operating system are hovered over this element. Return
+    /// `true` if this element accepts the files.
+    pub fn on_file_hover(mut self, handler: impl FnMut(&FileDropEvent) -> bool + 'static) -> Self {
+        self.drag.file_hover = Some(Box::new(handler));
+        self
+    }
+
+    /// Runs when hovered OS files leave this element or the drag is cancelled.
+    pub fn on_file_leave(mut self, handler: impl FnMut() + 'static) -> Self {
+        self.drag.file_leave = Some(Box::new(handler));
+        self
+    }
+
+    /// Runs when files from the operating system are dropped onto this element.
+    pub fn on_file_drop(mut self, handler: impl FnMut(&FileDropEvent) + 'static) -> Self {
+        self.drag.file_drop = Some(Box::new(handler));
         self
     }
 

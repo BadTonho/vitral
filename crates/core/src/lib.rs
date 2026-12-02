@@ -8,7 +8,9 @@ mod color;
 mod geometry;
 mod paint;
 
-pub use bitmap::{Bitmap, BitmapError};
+#[cfg(feature = "images")]
+pub use bitmap::ImageDecodeError;
+pub use bitmap::{Bitmap, BitmapError, ImageFilter};
 pub use color::{Color, ParseColorError};
 pub use geometry::{Edges, Point, Rect, Size};
 pub use paint::{Border, Corners, Outline, Shadow};
