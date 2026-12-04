@@ -53,6 +53,10 @@ Scenes are in logical pixels and the renderer multiplies by the window's scale f
 - `Renderer::for_window` creates a surface for a window and returns it as a `WindowSurface`, resized with the window. A lost or outdated surface is configured again and that frame skipped.
 - `Renderer::headless` needs no window and falls back to a software adapter (WARP on Windows, lavapipe on Linux) when there is no GPU. `render_image` returns the pixels, which is how tests check drawing.
 
+## Software rendering
+
+The optional `software-renderer` feature rasterizes the same scene into a premultiplied RGBA buffer on the CPU. It uses the existing glyph rasterizer, SVG and canvas paths, with CPU composition for clipping, opacity, shadows and backdrop blur. The platform layer presents opaque windows through `softbuffer`. See [Advanced Components](../guide/advanced-components.md) for backend selection and limits.
+
 ## Tests
 
 `vitral-render` checks the instance data without a GPU, validates the shaders with `naga`, and draws real scenes into images to check pixels: rounded corners, borders, clipping, scale, shadow falloff, text color, opacity and blur. Without an adapter those drawing tests print `SKIPPED`; with `VITRAL_REQUIRE_GPU` set they fail instead, and CI sets it on Windows and Linux.

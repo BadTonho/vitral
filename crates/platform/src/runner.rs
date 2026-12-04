@@ -2,12 +2,15 @@
 //! redraw scheduling.
 
 use crate::{
-    app::{Error, SharedErrorHook, ViewFn},
+    app::{DevelopmentOptions, Error, SharedErrorHook, ViewFn},
     clipboard::SystemClipboard,
     dialogs::{self, Answer},
-    input::{key_event, logical_point, modifiers, mouse_button, preedit_cursor, scroll_delta},
+    input::{
+        is_opaque, key_event, logical_point, modifiers, mouse_button, preedit_cursor, scroll_delta,
+    },
     preferences::{self, Watcher},
     window::{OpenWindow, attributes},
+    window_renderer::WindowRenderer,
 };
 use accesskit_winit::{Adapter, WindowEvent as AccessibilityEvent};
 use std::{
@@ -20,7 +23,7 @@ use std::{
 use vitral_a11y::AccessibilityTree;
 use vitral_core::Point;
 use vitral_reactive::{Scope, Signal, set_change_hook, set_error_hook, signal};
-use vitral_render::Renderer;
+use vitral_render::RenderError;
 use vitral_text::TextSystem;
 use vitral_theme::SystemPreferences;
 use vitral_view::{
@@ -73,6 +76,7 @@ pub(crate) struct Runner {
     next_dialog: u64,
     /// The error that stopped the application, returned by [`App::run`](crate::App::run).
     fatal: Option<Error>,
+    development: DevelopmentOptions,
 }
 
 impl Runner {
@@ -83,6 +87,7 @@ impl Runner {
         error_hook: Option<SharedErrorHook>,
         theme: ThemeChoice,
         keymap: Keymap,
+        development: DevelopmentOptions,
     ) -> Self {
         Self {
             pending,
@@ -100,6 +105,7 @@ impl Runner {
             dialogs: HashMap::new(),
             next_dialog: 0,
             fatal: None,
+            development,
         }
     }
 
@@ -164,8 +170,12 @@ impl Runner {
             .map_err(|error| Error::Window(error.to_string()))?;
         let window = Arc::new(window);
         let adapter = Adapter::with_event_loop_proxy(event_loop, &window, self.proxy.clone());
-        let size = window.inner_size();
-        let (renderer, surface) = Renderer::for_window(window.clone(), size.width, size.height)?;
+        let renderer = WindowRenderer::new(
+            event_loop,
+            window.clone(),
+            self.development.renderer,
+            options.background.is_some_and(|color| !is_opaque(color)),
+        )?;
         let tree_options = TreeOptions {
             text: Some(self.text.clone()),
             clock: None,
@@ -188,7 +198,7 @@ impl Runner {
             adapter,
             accessibility: AccessibilityTree::new(options.title),
             renderer,
-            surface,
+            inspector: Default::default(),
             tree,
             background: options.background,
             cursor: Point::default(),
@@ -439,7 +449,7 @@ impl ApplicationHandler<UserEvent> for Runner {
             }
             WindowEvent::Resized(size) => {
                 let open = &mut self.windows[index];
-                open.surface.resize(&open.renderer, size.width, size.height);
+                open.renderer.resize(size.width, size.height);
                 open.window.request_redraw();
             }
             WindowEvent::ScaleFactorChanged { .. } => {
@@ -456,38 +466,64 @@ impl ApplicationHandler<UserEvent> for Runner {
                 if size.is_empty() {
                     return;
                 }
-                let scene = open.tree.frame(size);
+                let mut scene = open.tree.frame(size);
                 let background = open.clear_color();
-                open.renderer.draw(
-                    &mut open.surface,
-                    &scene,
-                    &mut self.text.borrow_mut(),
-                    scale as f32,
-                    background,
-                );
+                let drawn = {
+                    let mut text = self.text.borrow_mut();
+                    if open.inspector.active {
+                        open.inspector
+                            .paint(&mut scene, &open.tree, &mut text, size);
+                    }
+                    open.renderer
+                        .draw(&scene, &mut text, scale as f32, background)
+                };
                 open.describe(false);
+                match drawn {
+                    Ok(skipped) => {
+                        for id in skipped {
+                            self.report(&Error::Render(RenderError::GpuSurfaceUnavailable(id)));
+                        }
+                    }
+                    Err(error) => self.report(&Error::Render(error)),
+                }
             }
             WindowEvent::CursorMoved { position, .. } => {
                 let open = &mut self.windows[index];
                 open.cursor = logical_point(position, open.scale());
-                open.tree.pointer_moved(open.cursor);
+                if !open.inspector.active {
+                    open.tree.pointer_moved(open.cursor);
+                }
             }
             WindowEvent::CursorLeft { .. } => {
                 let open = &self.windows[index];
                 open.tree.pointer_left(open.cursor);
             }
             WindowEvent::MouseInput { state, button, .. } => {
-                let open = &self.windows[index];
+                let open = &mut self.windows[index];
                 let button = mouse_button(button);
+                if open.inspector.active {
+                    if state == ElementState::Pressed && button == vitral_view::MouseButton::Left {
+                        let size = open.logical_size();
+                        open.inspector.click(&open.tree, open.cursor, size);
+                        open.window.request_redraw();
+                    }
+                    return;
+                }
                 match state {
                     ElementState::Pressed => open.tree.pointer_pressed(open.cursor, button),
                     ElementState::Released => open.tree.pointer_released(open.cursor, button),
                 }
             }
             WindowEvent::MouseWheel { delta, .. } => {
-                let open = &self.windows[index];
-                open.tree
-                    .wheel(open.cursor, scroll_delta(delta, open.scale()));
+                let open = &mut self.windows[index];
+                let delta = scroll_delta(delta, open.scale());
+                if open.inspector.active {
+                    let size = open.logical_size();
+                    open.inspector.scroll(&open.tree, size, delta.pixels().y);
+                    open.window.request_redraw();
+                } else {
+                    open.tree.wheel(open.cursor, delta);
+                }
             }
             WindowEvent::ModifiersChanged(state) => {
                 let open = &mut self.windows[index];
@@ -499,8 +535,34 @@ impl ApplicationHandler<UserEvent> for Runner {
                 is_synthetic,
                 ..
             } => {
-                let open = &self.windows[index];
+                let open = &mut self.windows[index];
                 let converted = key_event(&event, open.modifiers);
+                if self.development.inspector
+                    && let vitral_view::Key::Named(key) = converted.key
+                {
+                    if key == vitral_view::NamedKey::F(12) && converted.modifiers == Modifiers::NONE
+                    {
+                        if event.state == ElementState::Pressed
+                            && !is_synthetic
+                            && !converted.repeat
+                        {
+                            open.inspector.active = !open.inspector.active;
+                            open.tree.pointer_cancel();
+                            open.window.request_redraw();
+                        }
+                        return;
+                    }
+                    if open.inspector.active
+                        && event.state == ElementState::Pressed
+                        && !is_synthetic
+                    {
+                        let size = open.logical_size();
+                        if open.inspector.key(key, &open.tree, size) {
+                            open.window.request_redraw();
+                            return;
+                        }
+                    }
+                }
                 match event.state {
                     // Keys reported as already held when the window gains focus are not
                     // presses the user made in it.

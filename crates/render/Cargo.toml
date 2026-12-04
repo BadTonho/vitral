@@ -12,6 +12,7 @@ categories.workspace = true
 
 [features]
 default = []
+software-renderer = []
 # Parse and rasterize SVG documents via resvg.
 svg = ["dep:resvg"]
 

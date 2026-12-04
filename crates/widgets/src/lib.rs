@@ -29,8 +29,10 @@
 
 #[macro_use]
 mod common;
+mod advanced;
 mod binding;
 mod button;
+mod data_grid;
 mod dialog;
 mod image;
 mod look;
@@ -42,17 +44,22 @@ mod progress;
 mod range;
 mod select;
 mod slider;
+mod split_pane;
 #[cfg(feature = "svg")]
 mod svg;
+mod tabs;
 mod text_field;
 mod toast;
 mod toggle;
+mod tree_view;
 #[cfg(feature = "vitral-look")]
 pub mod vitral_look;
 
+pub use advanced::AdvancedItemParts;
 pub use binding::Binding;
 pub use button::{Button, ButtonParts, Emphasis, button};
 pub use common::ControlState;
+pub use data_grid::{DataGrid, GridColumn, GridSort, data_grid};
 pub use dialog::{Dialog, DialogParts, dialog};
 pub use image::{Image, ImageParts, image};
 pub use look::{Look, Skin, provide_look, use_look};
@@ -66,8 +73,10 @@ pub use popover::{Popover, PopoverParts, popover};
 pub use progress::{ProgressBar, ProgressParts, progress_bar};
 pub use select::{Select, SelectListParts, SelectOption, SelectOptionParts, SelectParts, select};
 pub use slider::{Slider, SliderParts, slider};
+pub use split_pane::{SplitPane, split_pane};
 #[cfg(feature = "svg")]
 pub use svg::{SvgImage, svg_image};
+pub use tabs::{Tab, Tabs, tabs};
 pub use text_field::{TextField, TextFieldParts, text_field};
 pub use toast::{
     Toast, ToastHost, ToastId, ToastKind, ToastParts, ToastStackParts, Toaster, toast_host, toaster,
@@ -76,3 +85,4 @@ pub use toggle::{
     Checkbox, CheckboxParts, Radio, RadioGroup, RadioGroupParts, RadioParts, Switch, SwitchParts,
     checkbox, radio, radio_group, switch,
 };
+pub use tree_view::{TreeItem, TreeView, tree_view};

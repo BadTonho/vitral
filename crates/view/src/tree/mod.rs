@@ -15,6 +15,7 @@ mod control;
 mod drag;
 mod editor;
 mod focus;
+mod inspection;
 mod keyboard;
 mod layout;
 mod node;
@@ -26,6 +27,7 @@ mod semantics;
 pub(crate) use build::{ChildSlot, ChildrenBuilder};
 pub(crate) use control::{capture, focus_in_group, set_pressed};
 pub(crate) use focus::set_focus;
+pub use inspection::InspectionNode;
 pub(crate) use node::Shared;
 
 use crate::{

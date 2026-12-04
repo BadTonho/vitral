@@ -21,6 +21,8 @@ file-dialogs = ["vitral-platform/file-dialogs"]
 images = ["vitral-core/images"]
 # Parse and render SVG documents via resvg.
 svg = ["vitral-render/svg", "vitral-view/svg", "vitral-widgets/svg"]
+# Use CPU rendering when no GPU backend can be initialized.
+software-renderer = ["vitral-platform/software-renderer"]
 
 [dependencies]
 vitral-core.workspace = true

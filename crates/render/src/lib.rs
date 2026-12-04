@@ -16,6 +16,8 @@ mod gpu;
 mod images;
 mod instance;
 mod scene;
+#[cfg(feature = "software-renderer")]
+mod software;
 mod surface;
 #[cfg(feature = "svg")]
 mod svg;
@@ -26,6 +28,8 @@ pub use canvas::{
 };
 pub use gpu::{Image, RenderError, Renderer, WindowSurface};
 pub use scene::{BoxPaint, Primitive, Scene, SceneItem};
+#[cfg(feature = "software-renderer")]
+pub use software::SoftwareRenderer;
 pub use surface::{GpuFrameContext, GpuPainter, GpuSurface};
 #[cfg(feature = "svg")]
 pub use svg::{Svg, SvgError};

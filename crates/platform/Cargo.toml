@@ -13,12 +13,14 @@ categories.workspace = true
 [features]
 # The system's file dialogs.
 file-dialogs = ["dep:rfd", "dep:pollster"]
+software-renderer = ["dep:softbuffer", "vitral-render/software-renderer"]
 
 [dependencies]
 accesskit_winit.workspace = true
 arboard.workspace = true
 pollster = { workspace = true, optional = true }
 rfd = { workspace = true, optional = true }
+softbuffer = { workspace = true, optional = true }
 vitral-a11y.workspace = true
 vitral-core.workspace = true
 vitral-reactive.workspace = true
@@ -30,6 +32,7 @@ winit.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 arboard = { workspace = true, features = ["wayland-data-control"] }
+softbuffer = { workspace = true, optional = true, features = ["wayland", "wayland-dlopen", "x11", "x11-dlopen"] }
 zbus.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]

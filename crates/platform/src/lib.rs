@@ -10,10 +10,12 @@ mod app;
 mod clipboard;
 mod dialogs;
 mod input;
+mod inspector;
 mod preferences;
 mod runner;
 mod window;
+mod window_renderer;
 
-pub use app::{App, Error};
+pub use app::{App, Error, RendererPreference};
 pub use preferences::PreferencesError;
 pub use vitral_view::WindowOptions;

@@ -16,7 +16,7 @@ use vitral_core::Point;
 impl Inner {
     /// The role an element has: the one given to it, or else the one its content implies.
     /// `None` for containers that mean nothing by themselves.
-    fn role_of(&self, id: ElementId, node: &Node) -> Option<Role> {
+    pub(super) fn role_of(&self, id: ElementId, node: &Node) -> Option<Role> {
         // A text field turns into a password field and back with its mask.
         if let Some(role) = node.semantic_role
             && !(node.editor().is_some()

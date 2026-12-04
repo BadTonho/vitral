@@ -36,7 +36,7 @@ pub use vitral_core::{
     Bitmap, BitmapError, Border, Color, Corners, Edges, ImageFilter, Outline, ParseColorError,
     Point, Rect, Shadow, Size,
 };
-pub use vitral_platform::{App, Error, PreferencesError, WindowOptions};
+pub use vitral_platform::{App, Error, PreferencesError, RendererPreference, WindowOptions};
 
 /// Geometry, colors and paint types.
 pub use vitral_core as core;
@@ -66,7 +66,7 @@ pub mod prelude {
         Bitmap, Border, Color, Corners, Edges, ImageFilter, Outline, Point, Rect, Shadow, Size,
     };
     pub use vitral_layout::{Align, Inset, Justify, Length, Track};
-    pub use vitral_platform::{App, WindowOptions};
+    pub use vitral_platform::{App, RendererPreference, WindowOptions};
     pub use vitral_reactive::{Memo, Signal, batch, effect, memo, signal};
     pub use vitral_render::{
         CanvasDrawing, ColorStop, FillRule, GpuFrameContext, GpuPainter, GpuSurface, LineCap,
@@ -91,10 +91,10 @@ pub mod prelude {
         virtual_list,
     };
     pub use vitral_widgets::{
-        Binding, Emphasis, Look, Menu, MenuItem, NumberFormat, SelectOption, Toast, ToastKind,
-        button, checkbox, context_menu, dialog, image, menu_button, number_field, popover,
-        progress_bar, provide_look, radio, radio_group, select, slider, switch, text_field,
-        toast_host, toaster,
+        Binding, Emphasis, GridColumn, GridSort, Look, Menu, MenuItem, NumberFormat, SelectOption,
+        Tab, Toast, ToastKind, TreeItem, button, checkbox, context_menu, data_grid, dialog, image,
+        menu_button, number_field, popover, progress_bar, provide_look, radio, radio_group, select,
+        slider, split_pane, switch, tabs, text_field, toast_host, toaster, tree_view,
     };
     #[cfg(feature = "svg")]
     pub use vitral_widgets::{SvgImage, svg_image};

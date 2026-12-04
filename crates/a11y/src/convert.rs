@@ -23,6 +23,16 @@ fn role(role: Role) -> AccessRole {
         Role::ComboBox => AccessRole::ComboBox,
         Role::ListBox => AccessRole::ListBox,
         Role::ListBoxOption => AccessRole::ListBoxOption,
+        Role::Grid => AccessRole::Grid,
+        Role::Row => AccessRole::Row,
+        Role::ColumnHeader => AccessRole::ColumnHeader,
+        Role::GridCell => AccessRole::GridCell,
+        Role::Tree => AccessRole::Tree,
+        Role::TreeItem => AccessRole::TreeItem,
+        Role::TabList => AccessRole::TabList,
+        Role::Tab => AccessRole::Tab,
+        Role::TabPanel => AccessRole::TabPanel,
+        Role::Splitter => AccessRole::Splitter,
         Role::ProgressIndicator => AccessRole::ProgressIndicator,
         Role::Image => AccessRole::Image,
         Role::ScrollView => AccessRole::ScrollView,
@@ -125,6 +135,25 @@ pub(crate) fn node(semantic: &SemanticNode, present: &HashMap<NodeId, ElementId>
         node.set_position_in_set(position);
         node.set_size_of_set(size);
     }
+    if let Some((rows, columns)) = data.grid_size {
+        node.set_row_count(rows);
+        node.set_column_count(columns);
+    }
+    if let Some((row, column)) = data.grid_position {
+        node.set_row_index(row);
+        node.set_column_index(column);
+    }
+    if let Some(level) = data.level {
+        // Vitral follows the one-based level used by ARIA. AccessKit expects zero-based.
+        node.set_level(level.saturating_sub(1));
+    }
+    if let Some(ascending) = data.sort_ascending {
+        node.set_sort_direction(if ascending {
+            accesskit::SortDirection::Ascending
+        } else {
+            accesskit::SortDirection::Descending
+        });
+    }
     if let Some(controlled) = data
         .controls
         .and_then(|element| element.get_untracked())
@@ -170,7 +199,11 @@ fn add_actions(node: &mut Node, semantic: &SemanticNode) {
         node.add_action(Action::SetValue);
         node.add_action(Action::ReplaceSelectedText);
     }
-    if matches!(semantic.role, Role::Slider | Role::SpinButton) && !read_only {
+    if matches!(
+        semantic.role,
+        Role::Slider | Role::SpinButton | Role::Splitter
+    ) && !read_only
+    {
         node.add_action(Action::Increment);
         node.add_action(Action::Decrement);
         node.add_action(Action::SetValue);

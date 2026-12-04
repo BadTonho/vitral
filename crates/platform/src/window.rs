@@ -1,9 +1,12 @@
 //! The state kept for each open window.
 
-use crate::input::{cursor_icon, is_opaque, logical_size, valid_scale};
+use crate::{
+    input::{cursor_icon, is_opaque, logical_size, valid_scale},
+    inspector::Inspector,
+    window_renderer::WindowRenderer,
+};
 use std::{sync::Arc, time::Instant};
 use vitral_core::{Color, Point, Rect, Size};
-use vitral_render::{Renderer, WindowSurface};
 use vitral_view::{CursorIcon, Modifiers, ViewTree, WindowKey, WindowOptions};
 use winit::{
     dpi::{LogicalPosition, LogicalSize},
@@ -32,8 +35,8 @@ pub(crate) struct OpenWindow {
     /// The connection to the system's accessibility interfaces.
     pub adapter: accesskit_winit::Adapter,
     pub accessibility: vitral_a11y::AccessibilityTree,
-    pub renderer: Renderer,
-    pub surface: WindowSurface,
+    pub renderer: WindowRenderer,
+    pub inspector: Inspector,
     pub tree: ViewTree,
     pub background: Option<Color>,
     pub cursor: Point,

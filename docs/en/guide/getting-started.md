@@ -119,4 +119,5 @@ cargo run -p vitral --example photo_library --features file-dialogs
 - [Reactivity](../architecture/reactivity.md): signals, effects, memos and scopes in detail.
 - [Rendering](../architecture/rendering.md): how boxes, shadows and text are drawn.
 - [Focus, keyboard and shortcuts](focus-and-keyboard.md), [text editing](text-editing.md), [scrolling and lists](scrolling-and-lists.md) and [theming](theming.md).
-- [Roadmap](../roadmap/roadmap.md): what comes next, such as media and advanced components.
+- [Advanced components](advanced-components.md): editable grids, trees, tabs, split panes, the inspector and CPU rendering.
+- [Roadmap](../roadmap/roadmap.md): completed stages and what comes next.

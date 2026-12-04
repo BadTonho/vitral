@@ -25,6 +25,54 @@ const WINDOW: Size = Size {
     height: 200.0,
 };
 
+#[test]
+fn advanced_roles_and_metadata_reach_accesskit() {
+    let tree = build(|| {
+        column((
+            column((
+                text("Name").semantics(
+                    Semantics::new(ViewRole::ColumnHeader)
+                        .grid_position((0, 0))
+                        .sort_ascending(|| Some(false)),
+                ),
+                text("Sparse row").semantics(
+                    Semantics::new(ViewRole::GridCell)
+                        .grid_position((250, 0))
+                        .selected(true),
+                ),
+            ))
+            .semantics(Semantics::new(ViewRole::Grid).grid_size(|| (10_001, 1))),
+            text("Branch").semantics(Semantics::new(ViewRole::TreeItem).level(2).expanded(false)),
+            text("Divider")
+                .focusable()
+                .semantics(Semantics::new(ViewRole::Splitter)),
+        ))
+    });
+    let mut bridge = AccessibilityTree::new("Advanced controls");
+    let update = bridge.full_update(&tree.semantics(), 1.0);
+    let node = |role| {
+        update
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == role)
+            .unwrap()
+            .1
+            .clone()
+    };
+    assert_eq!(node(Role::Grid).row_count(), Some(10_001));
+    assert_eq!(node(Role::Grid).column_count(), Some(1));
+    assert_eq!(node(Role::GridCell).row_index(), Some(250));
+    assert_eq!(node(Role::GridCell).is_selected(), Some(true));
+    assert_eq!(
+        node(Role::ColumnHeader).sort_direction(),
+        Some(accesskit::SortDirection::Descending)
+    );
+    assert_eq!(node(Role::TreeItem).level(), Some(1));
+    assert!(node(Role::TreeItem).supports_action(Action::Expand));
+    assert!(node(Role::Splitter).supports_action(Action::Increment));
+    Tree::new(update, true);
+}
+
 fn build<V: View>(view: impl FnOnce() -> V) -> ViewTree {
     let tree = ViewTree::new(view);
     tree.layout(WINDOW);

@@ -53,6 +53,10 @@ As cenas estão em pixels lógicos e o renderizador multiplica pelo fator de esc
 - `Renderer::for_window` cria uma superfície para uma janela e a devolve como `WindowSurface`, redimensionada junto com a janela. Uma superfície perdida ou desatualizada é configurada de novo e aquele frame é pulado.
 - `Renderer::headless` não precisa de janela e, sem GPU, usa um adaptador por software (WARP no Windows, lavapipe no Linux). `render_image` devolve os pixels, e é assim que os testes conferem o desenho.
 
+## Renderização por software
+
+A feature opcional `software-renderer` rasteriza a mesma cena pela CPU em um buffer RGBA com alfa pré-multiplicado. Ela reutiliza a rasterização de glifos, SVG e canvas. A CPU compõe os recortes, a opacidade, as sombras e o desfoque do fundo. A camada de janela apresenta os pixels de janelas opacas com `softbuffer`. Veja [Componentes avançados](../guide/advanced-components.md) para escolher o renderizador e consultar seus limites.
+
 ## Testes
 
 O `vitral-render` confere os dados das instâncias sem GPU, valida os shaders com o `naga` e desenha cenas reais em imagens para conferir os pixels: cantos arredondados, bordas, recorte, escala, degradê da sombra, cor do texto, opacidade e desfoque. Sem adaptador, esses testes de desenho imprimem `SKIPPED`; com `VITRAL_REQUIRE_GPU` definida, eles falham, e a CI a define no Windows e no Linux.

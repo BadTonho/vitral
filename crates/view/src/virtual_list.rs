@@ -149,6 +149,7 @@ pub struct VirtualList {
     row: Rc<dyn Fn(usize) -> Element>,
     handle: Option<ScrollHandle>,
     overscan: f32,
+    axes: ScrollAxes,
 }
 
 /// A scrolling list of `len()` rows, each built by `row` from its index when it comes into
@@ -180,10 +181,16 @@ pub fn virtual_list<V: View>(
         row: Rc::new(move |index| row(index).into_element()),
         handle: None,
         overscan: 200.0,
+        axes: ScrollAxes::Vertical,
     }
 }
 
 impl VirtualList {
+    /// Permit horizontal scrolling for wide rows, while virtualizing vertically.
+    pub fn horizontal_scroll(mut self) -> Self {
+        self.axes = ScrollAxes::Both;
+        self
+    }
     /// Connects the list's scroll position to `handle`, for example to scroll to a row with
     /// [`VirtualList::scroll_to_index`].
     pub fn handle(mut self, handle: ScrollHandle) -> Self {
@@ -221,6 +228,7 @@ impl View for VirtualList {
             row,
             handle,
             overscan,
+            axes,
         } = self;
         let handle = handle.unwrap_or_default();
         let layout = memo(move || Rows::new(&height, len()));
@@ -264,7 +272,7 @@ impl View for VirtualList {
             empty().height(height)
         });
         column((above, rows, below))
-            .scroll_with(handle, ScrollAxes::Vertical)
+            .scroll_with(handle, axes)
             .focusable()
             .tab_stop(false)
     }

@@ -42,6 +42,16 @@ pub enum Role {
     ComboBox,
     ListBox,
     ListBoxOption,
+    Grid,
+    Row,
+    ColumnHeader,
+    GridCell,
+    Tree,
+    TreeItem,
+    TabList,
+    Tab,
+    TabPanel,
+    Splitter,
     ProgressIndicator,
     Image,
     ScrollView,
@@ -84,6 +94,9 @@ impl Role {
                 | Role::RadioButton
                 | Role::Switch
                 | Role::ListBoxOption
+                | Role::ColumnHeader
+                | Role::TreeItem
+                | Role::Tab
                 | Role::MenuItem
                 | Role::MenuItemCheckBox
                 | Role::MenuItemRadio
@@ -105,6 +118,10 @@ impl Role {
                 | Role::SpinButton
                 | Role::ComboBox
                 | Role::ListBoxOption
+                | Role::GridCell
+                | Role::TreeItem
+                | Role::Tab
+                | Role::Splitter
                 | Role::MenuItem
                 | Role::MenuItemCheckBox
                 | Role::MenuItemRadio
@@ -164,6 +181,14 @@ pub struct SemanticData {
     pub orientation: Option<Orientation>,
     /// The element's place in its set, counted from one, and the size of the set.
     pub position_in_set: Option<(usize, usize)>,
+    /// Total logical rows and columns, including rows outside the viewport.
+    pub grid_size: Option<(usize, usize)>,
+    /// Zero-based logical row and column indices.
+    pub grid_position: Option<(usize, usize)>,
+    /// Tree item nesting level, starting at one.
+    pub level: Option<usize>,
+    /// `Some(true)` is ascending, `Some(false)` is descending.
+    pub sort_ascending: Option<bool>,
     /// The element whose text names this one, such as a visible label beside a field.
     pub labelled_by: Option<ElementRef>,
     /// The element this one shows or changes, such as a combo box's list.
@@ -303,6 +328,26 @@ impl Semantics {
     pub fn labelled_by(self, element: ElementRef) -> Self {
         self.with(Prop::Static(element), |data, value| {
             data.labelled_by = Some(value);
+        })
+    }
+
+    pub fn grid_size(self, size: impl IntoProp<(usize, usize)>) -> Self {
+        self.with(size.into_prop(), |data, size| data.grid_size = Some(size))
+    }
+
+    pub fn grid_position(self, position: (usize, usize)) -> Self {
+        self.with(Prop::Static(position), |data, position| {
+            data.grid_position = Some(position)
+        })
+    }
+
+    pub fn level(self, level: usize) -> Self {
+        self.with(Prop::Static(level), |data, level| data.level = Some(level))
+    }
+
+    pub fn sort_ascending(self, ascending: impl IntoProp<Option<bool>>) -> Self {
+        self.with(ascending.into_prop(), |data, ascending| {
+            data.sort_ascending = ascending
         })
     }
 

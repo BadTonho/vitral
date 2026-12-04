@@ -35,7 +35,7 @@ Goals:
 - **Embedded webviews** as part of the framework, not an afterthought.
 - **Fast with large interfaces:** long virtualized lists, large amounts of text and many panes stay smooth, without slowing down small apps.
 
-> Status: stages 1 to 4 of the [roadmap](docs/en/roadmap/roadmap.md) are done: windows, signals, Flexbox/Grid layout, rounded boxes with borders and shadows, text, images, mouse and keyboard input, focus, shortcuts and actions, text editing with input methods, the clipboard, scrolling, virtual lists, theme tokens and the system's appearance preferences, the [basic components](docs/en/guide/components.md), [animations](docs/en/guide/animation.md), [popovers, menus, dialogs and toasts](docs/en/guide/menus-and-dialogs.md), [several windows and file dialogs](docs/en/guide/windows-and-files.md), translucent surfaces with background blur and screen reader support, all testable without a window. Screen reader support has [known problems and unchecked parts](docs/en/roadmap/roadmap.md#technical-debt). Media comes next.
+See the [roadmap](docs/en/roadmap/roadmap.md) for project status and [known screen reader issues](docs/en/roadmap/roadmap.md#technical-debt). The [advanced components guide](docs/en/guide/advanced-components.md) covers editable data grids, trees, tabs, split panes, the element inspector and optional CPU rendering.
 
 ## Getting started
 
@@ -54,6 +54,8 @@ cargo run -p vitral --example order_form
 cargo run -p vitral --example dashboard
 cargo run -p vitral --example custom_look
 cargo run -p vitral --example photo_library --features file-dialogs
+cargo run -p vitral --example inventory
+cargo run -p vitral --example outline_browser --features software-renderer -- --software
 ```
 
 ## Crates

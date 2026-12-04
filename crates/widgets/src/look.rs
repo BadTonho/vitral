@@ -1,6 +1,7 @@
 //! Looks: how every component appears, kept apart from how it behaves.
 
 use crate::{
+    advanced::AdvancedItemParts,
     button::ButtonParts,
     dialog::DialogParts,
     image::ImageParts,
@@ -109,6 +110,14 @@ macro_rules! looks {
 }
 
 looks! {
+    grid_cell: AdvancedItemParts = |parts: AdvancedItemParts| parts.content,
+        crate::advanced::themed, with_grid_cell;
+    tree_item: AdvancedItemParts = |parts: AdvancedItemParts| parts.content,
+        crate::advanced::themed, with_tree_item;
+    tab: AdvancedItemParts = |parts: AdvancedItemParts| parts.content,
+        crate::advanced::themed, with_tab;
+    splitter: AdvancedItemParts = |parts: AdvancedItemParts| parts.content,
+        crate::advanced::themed_splitter, with_splitter;
     button: ButtonParts = |parts: ButtonParts| row(parts.content),
         crate::vitral_look::button, with_button;
     checkbox: CheckboxParts = |parts: CheckboxParts| row(parts.content),

@@ -23,6 +23,16 @@ pub enum RenderError {
     Device(String),
     /// Reading an offscreen image back from the GPU failed.
     Readback(String),
+    /// Either CPU rasterization or native presentation failed.
+    Software(String),
+    /// The binary was built without the optional CPU backend.
+    SoftwareUnavailable,
+    /// A transparent native window requires the GPU backend.
+    SoftwareTransparency,
+    /// Both available backends failed during startup.
+    Backends { gpu: Box<Self>, software: Box<Self> },
+    /// An application-owned GPU surface could not be drawn in CPU mode.
+    GpuSurfaceUnavailable(u64),
 }
 
 impl fmt::Display for RenderError {
@@ -32,6 +42,17 @@ impl fmt::Display for RenderError {
             RenderError::NoAdapter(error) => write!(f, "no graphics adapter is available: {error}"),
             RenderError::Device(error) => write!(f, "cannot open the graphics device: {error}"),
             RenderError::Readback(error) => write!(f, "cannot read the image back: {error}"),
+            RenderError::Software(error) => write!(f, "software drawing failed: {error}"),
+            RenderError::SoftwareUnavailable => write!(f, "the software renderer was not enabled"),
+            RenderError::SoftwareTransparency => {
+                write!(f, "transparent windows require GPU rendering")
+            }
+            RenderError::Backends { gpu, software } => {
+                write!(f, "GPU: {gpu}; software: {software}")
+            }
+            RenderError::GpuSurfaceUnavailable(id) => {
+                write!(f, "GPU surface {id} is unavailable in software mode")
+            }
         }
     }
 }
