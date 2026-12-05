@@ -32,7 +32,7 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 tiny-skia = "0.11"
 softbuffer = { version = "0.4.8", default-features = false }
 resvg = { version = "0.45", default-features = false }
-windows = "0.62.2"
+windows = "0.101.0"
 zbus = "5.19.0"
 objc2 = "0.6.5"
 objc2-foundation = { version = "0.3.2", default-features = false }
