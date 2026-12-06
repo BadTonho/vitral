@@ -35,7 +35,7 @@ tiny-skia = "0.12"
 softbuffer = { version = "0.4.8", default-features = false }
 resvg = { version = "0.50", default-features = false }
 windows = "0.101.0"
-zbus = "5.19.0"
+zbus = "6.6.0"
 serde = { version = "1", features = ["derive"] }
 objc2 = "0.6.5"
 objc2-foundation = { version = "0.3.2", default-features = false }
