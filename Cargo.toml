@@ -31,7 +31,7 @@ slotmap = "1.1.1"
 unicode-segmentation = "1.13.3"
 arboard = { version = "3.6.1", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
-tiny-skia = "0.11"
+tiny-skia = "0.12"
 softbuffer = { version = "0.4.8", default-features = false }
 resvg = { version = "0.45", default-features = false }
 windows = "0.62.2"
