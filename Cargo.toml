@@ -34,7 +34,7 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 tiny-skia = "0.12"
 softbuffer = { version = "0.4.8", default-features = false }
 resvg = { version = "0.50", default-features = false }
-windows = "0.62.2"
+windows = "0.101.0"
 zbus = "5.19.0"
 serde = { version = "1", features = ["derive"] }
 objc2 = "0.6.5"
