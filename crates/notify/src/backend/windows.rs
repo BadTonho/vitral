@@ -65,7 +65,7 @@ impl super::Backend for Toasts {
                     if let Some(args) = args.as_ref()
                         && let Ok(args) = args.cast::<ToastActivatedEventArgs>()
                         && let Ok(arguments) = args.Arguments()
-                        && let Some(event) = decode_activation(&arguments.to_string())
+                        && let Some(event) = decode_activation(&arguments.to_string_lossy())
                     {
                         sink(event);
                     }
