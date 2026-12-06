@@ -1,0 +1,29 @@
+[package]
+name = "vitral-color-picker"
+description = "A color picker for the Vitral UI framework: a saturation and brightness area, hue and opacity strips, hex and RGB fields and swatches."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[features]
+default = ["vitral-look"]
+# Vitral's own look for the picker. Without it, its parts draw plain gradients
+# and markers unless the application provides a look.
+vitral-look = ["vitral-widgets/vitral-look"]
+
+[dependencies]
+vitral-core.workspace = true
+vitral-layout.workspace = true
+vitral-reactive.workspace = true
+vitral-render.workspace = true
+vitral-theme.workspace = true
+vitral-view.workspace = true
+vitral-widgets.workspace = true
+
+[dev-dependencies]
+vitral-testing = { path = "../testing" }

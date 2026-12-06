@@ -75,9 +75,11 @@ pub(crate) fn attach(tree: &Shared, owner: ElementId, overlay: Overlay) {
                     Some(owner) => owner.run(Scope::new),
                     None => Scope::new(),
                 };
+                // Taken before the content is built, which may move focus into itself.
+                let restore = tree.borrow().focused;
                 let element = scope.run(|| (content.borrow_mut())());
                 let id = scope.run(|| build(&tree, element, Some(owner)));
-                show(&tree, id, open, options.clone());
+                show(&tree, id, open, options.clone(), restore);
                 mounted = Some(Mounted { id, scope });
             } else if !wanted && let Some(overlay) = mounted.take() {
                 hide(&tree, overlay.id, overlay.scope);
@@ -88,7 +90,14 @@ pub(crate) fn attach(tree: &Shared, owner: ElementId, overlay: Overlay) {
 }
 
 /// Puts a built overlay root on top.
-fn show(tree: &Shared, id: ElementId, open: Signal<bool>, options: Rc<RefCell<OverlayOptions>>) {
+/// `restore` had focus before the overlay's content was built, and gets it back.
+fn show(
+    tree: &Shared,
+    id: ElementId,
+    open: Signal<bool>,
+    options: Rc<RefCell<OverlayOptions>>,
+    restore: Option<ElementId>,
+) {
     let (initial_focus, focus_first, topmost, modal) = {
         let options = options.borrow();
         (
@@ -100,7 +109,6 @@ fn show(tree: &Shared, id: ElementId, open: Signal<bool>, options: Rc<RefCell<Ov
     };
     {
         let mut inner = tree.borrow_mut();
-        let restore = inner.focused;
         let Some(node) = inner.nodes.get_mut(id) else {
             return;
         };
@@ -152,10 +160,17 @@ fn show(tree: &Shared, id: ElementId, open: Signal<bool>, options: Rc<RefCell<Ov
             .collect();
         inner.forget_input(&behind);
     }
+    // Content that took focus itself as it was built, through a focus handle, keeps it.
+    let focused_inside = {
+        let inner = tree.borrow();
+        inner
+            .focused
+            .is_some_and(|focused| focused == id || inner.ancestors(focused).contains(&id))
+    };
     let target = initial_focus
         .and_then(|element| element.get_untracked())
         .or_else(|| {
-            focus_first
+            (focus_first && !focused_inside)
                 .then(|| focus::first_stop(&tree.borrow(), id))
                 .flatten()
         });

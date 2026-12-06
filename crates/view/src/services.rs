@@ -1,7 +1,10 @@
-//! What the tree needs from its surroundings: time and the clipboard.
+//! What the tree needs from its surroundings: time, the clipboard and services that
+//! optional crates provide.
 
 use std::{
+    any::{Any, TypeId},
     cell::{Cell, RefCell},
+    collections::HashMap,
     fmt,
     rc::Rc,
     time::{Duration, Instant},
@@ -138,6 +141,66 @@ pub fn use_clipboard() -> ClipboardHandle {
         .unwrap_or_else(|| ClipboardHandle(Rc::new(MemoryClipboard::new())))
 }
 
+/// Values the surroundings of a tree give to its views, one per type. Optional crates use
+/// them to reach what the platform provides, such as the system tray or notifications,
+/// without the core knowing about them. Views find them with [`use_service`].
+#[derive(Clone, Default)]
+pub struct Services {
+    values: HashMap<TypeId, Rc<dyn Any>>,
+}
+
+impl Services {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Adds `value`, replacing any earlier value of the same type.
+    pub fn insert<T: 'static>(&mut self, value: Rc<T>) {
+        self.values.insert(TypeId::of::<T>(), value);
+    }
+
+    /// Chained form of [`Services::insert`].
+    #[must_use]
+    pub fn with<T: 'static>(mut self, value: Rc<T>) -> Self {
+        self.insert(value);
+        self
+    }
+
+    /// The value of type `T`, if one was given.
+    pub fn get<T: 'static>(&self) -> Option<Rc<T>> {
+        self.values
+            .get(&TypeId::of::<T>())
+            .and_then(|value| value.clone().downcast::<T>().ok())
+    }
+
+    pub fn len(&self) -> usize {
+        self.values.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.values.is_empty()
+    }
+
+    /// Adds every value of `other`, replacing values of the same type.
+    pub fn extend(&mut self, other: Services) {
+        self.values.extend(other.values);
+    }
+}
+
+impl fmt::Debug for Services {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Services")
+            .field("len", &self.values.len())
+            .finish()
+    }
+}
+
+/// The service of type `T` that the surroundings of the tree provide, such as one added by an
+/// optional crate. `None` outside a view or when nothing provided it.
+pub fn use_service<T: 'static>() -> Option<Rc<T>> {
+    vitral_reactive::use_context::<Services>().and_then(|services| services.get::<T>())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -162,5 +225,18 @@ mod tests {
         let fallback = use_clipboard();
         fallback.write_text("x").unwrap();
         assert_eq!(fallback.read_text(), Ok(Some("x".to_owned())));
+    }
+
+    #[test]
+    fn services_are_found_by_type() {
+        struct Tray(u32);
+        let mut services = Services::new().with(Rc::new(Tray(7)));
+        assert_eq!(services.get::<Tray>().map(|tray| tray.0), Some(7));
+        assert!(services.get::<String>().is_none());
+        services.insert(Rc::new(Tray(9)));
+        assert_eq!(services.len(), 1);
+        assert_eq!(services.get::<Tray>().map(|tray| tray.0), Some(9));
+        // Outside a view nothing is provided.
+        assert!(use_service::<Tray>().is_none());
     }
 }

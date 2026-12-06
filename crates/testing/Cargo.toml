@@ -19,4 +19,10 @@ vitral-view.workspace = true
 [dev-dependencies]
 vitral-widgets = { path = "../widgets" }
 vitral-layout.workspace = true
-vitral = { path = "../vitral" }
+vitral = { path = "../vitral", features = [
+    "charts",
+    "date-picker",
+    "color-picker",
+    "code-view",
+    "dock",
+] }

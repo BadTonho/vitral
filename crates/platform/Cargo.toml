@@ -19,6 +19,7 @@ software-renderer = ["dep:softbuffer", "vitral-render/software-renderer"]
 accesskit_winit.workspace = true
 arboard.workspace = true
 pollster = { workspace = true, optional = true }
+raw-window-handle.workspace = true
 rfd = { workspace = true, optional = true }
 softbuffer = { workspace = true, optional = true }
 vitral-a11y.workspace = true

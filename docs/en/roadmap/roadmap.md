@@ -75,7 +75,7 @@ All themes are built on the same tokens, so they can be mixed and adjusted:
 4. **Layers and windows** (done in 0.0.5): animations (transitions, springs and the system "reduce motion" setting), popovers, menus, dialogs, toasts, multiple windows and file dialogs, and translucent surfaces with background blur, which complete the Balanced variant and enable the Glass variant. The blur shows what is behind a surface inside the window; the window itself is opaque. The new components have not been checked with a screen reader.
 5. **Media** (done in 0.0.6): image decoding (`images` feature), nearest/linear filtering and tinting, HiDPI SVG rendering via `resvg` (`svg` feature), a reactive 2D vector canvas, an application-owned `wgpu` surface composited with rounded corners and translucent overlays (for games, CAD, video and 3D), and internal plus OS file drag and drop.
 6. **Advanced components** (implemented in the current development version): an editable, virtualized data grid, a virtualized tree, tabs, split panes, a read-only element inspector and optional software rendering with GPU initialization fallback. See [Advanced Components](../guide/advanced-components.md).
-7. **System integration:** webviews, system tray, notifications, and optional crates such as charts, date and color pickers, a code view and docking panels.
+7. **System integration** (implemented in the current development version): an extension point for optional crates (platform extensions, services and native hosts), a system tray icon, system notifications and webviews, plus optional crates for charts, date and color pickers, a code view and docking panels, each behind a feature of `vitral`. See [System integration](../guide/system-integration.md), [Charts](../guide/charts.md), [Date and color pickers](../guide/pickers.md), [Code view](../guide/code-view.md), [Docking panels](../guide/docking.md) and [Extensions](../architecture/extensions.md).
 8. **System looks:** the system themes in the order above (Fluent, macOS, then Adwaita and Breeze), and a final polish of Vitral's own variants.
 
 Each stage adds tests for everything it delivers and examples from different kinds of applications.
@@ -95,3 +95,14 @@ Found with Narrator on Windows (in Portuguese), using the `gallery` example with
 - **Not checked.** The Neutral and Unstyled styles, the light, dark and high-contrast modes picked in the example, invalid fields, descriptions and the other examples.
 - **Stage 4 components.** Popovers, menus, dialogs, toasts and their announcements have not been tried with Narrator or any other screen reader. Their semantics are only checked in tests.
 - **Stage 6 components.** The data grid, tree, tabs and split panes have automated keyboard and accessibility coverage. Their announcements still need hands-on testing with Narrator, VoiceOver and Orca.
+- **Stage 7 components.** Charts, calendars, color pickers, the code view and docking panels are checked in tests only. The code view does not expose its selection to assistive technologies yet.
+
+### Stage 7
+
+- **Manual checks.** The tray icon, notifications and webviews were built and tested with fakes, and their system code compiles for each platform in CI. They still need to be tried by hand: on Windows, with the `background_sync` and `help_browser` examples, and on Linux (KDE, GNOME with AppIndicator, Xfce) and macOS, where nothing has been tried yet.
+- **Webviews on Wayland.** A page cannot be placed inside a Wayland window, so it reports `Unsupported` there. XWayland works.
+- **Webviews above the interface.** A page is a native window, so it always shows above what Vitral draws. It hides while something covers it instead of being drawn underneath.
+- **Notifications on macOS** need the application to be in a bundle.
+- **Code view.** There is no line wrap. Characters that fonts draw wider than one cell, such as many East Asian ones, are not measured. A Shift-click does not extend the selection, because pointer events do not carry modifier keys.
+- **Overlays that do not fit.** A popover or calendar taller than the window is cut off instead of shrinking or scrolling.
+- **Docking.** Tabs cannot be dragged between windows, so a floating group only goes back when its window closes or through its tab menu. Floating windows open at the system's default position.

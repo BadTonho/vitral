@@ -54,6 +54,11 @@ pub enum Role {
     Splitter,
     ProgressIndicator,
     Image,
+    /// Content that stands on its own and is described as a whole, such as a chart; its
+    /// label and description say what it shows.
+    Figure,
+    /// A body of text read as a document, such as a code view.
+    Document,
     ScrollView,
     /// A list of commands that floats over the interface.
     Menu,

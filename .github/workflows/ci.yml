@@ -43,12 +43,12 @@ jobs:
 
       # Lavapipe, a software Vulkan driver, so the GPU tests draw for real on Linux. Windows
       # has the WARP software adapter built in. macOS runners may lack Metal; there the GPU
-      # tests print SKIPPED instead.
-      - name: Install a software GPU driver
+      # tests print SKIPPED instead. WebKitGTK builds the `webview` feature.
+      - name: Install a software GPU driver and WebKitGTK
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libwebkit2gtk-4.1-dev
 
       - name: Lint
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
@@ -82,6 +82,12 @@ jobs:
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: "1.89"
+
+      # The `webview` feature builds against WebKitGTK.
+      - name: Install WebKitGTK
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev
 
       - name: Cache cargo dependencies and build output
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2

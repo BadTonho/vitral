@@ -35,6 +35,8 @@ fn role(role: Role) -> AccessRole {
         Role::Splitter => AccessRole::Splitter,
         Role::ProgressIndicator => AccessRole::ProgressIndicator,
         Role::Image => AccessRole::Image,
+        Role::Figure => AccessRole::Figure,
+        Role::Document => AccessRole::Document,
         Role::ScrollView => AccessRole::ScrollView,
         Role::Menu => AccessRole::Menu,
         Role::MenuItem => AccessRole::MenuItem,

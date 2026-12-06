@@ -40,6 +40,9 @@ pub struct ColorRoles {
     /// The fill of controls that ignore input.
     pub disabled_surface: Color,
     pub disabled_border: Color,
+    /// Colors for data that must be told apart, such as the series of a chart, in the order
+    /// they are used. Each has a contrast of at least 4.5:1 against the surface.
+    pub data: [Color; 8],
 }
 
 /// Corner radii, from small controls to large panels.

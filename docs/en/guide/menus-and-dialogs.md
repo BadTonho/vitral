@@ -52,7 +52,7 @@ dialog(confirm, "Delete this photo?", move || {
 .alert()
 ```
 
-A dialog is modal: while it is open, nothing else in the window takes the pointer or focus, and screen readers are given only the dialog and what is above it. It takes no space, so put it anywhere in the view. Focus goes to the first control (`.initial_focus(...)` chooses another, such as the safe answer), Tab stays inside, and focus goes back when it closes. Escape closes it (`.close_on_escape(false)` keeps it) and a press outside does not (`.close_on_outside_press(true)` lets it). `.on_dismiss(...)` tells why it closed itself.
+A dialog is modal: while it is open, nothing else in the window takes the pointer or focus, and screen readers are given only the dialog and what is above it. It takes no space, so put it anywhere in the view. Focus goes to the first control (`.initial_focus(...)` chooses another, such as the safe answer), Tab stays inside, and focus goes back when it closes. Content that moves focus into itself as it is built, such as a calendar focusing its selected day, keeps that focus, and focus still goes back to where it was when the overlay closes. Escape closes it (`.close_on_escape(false)` keeps it) and a press outside does not (`.close_on_outside_press(true)` lets it). `.on_dismiss(...)` tells why it closed itself.
 
 Window-wide shortcuts bound with `App::bind` or `App::keymap` still work while a dialog is open.
 

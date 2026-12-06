@@ -1,6 +1,6 @@
 //! The application: what it opens and how it is set up.
 
-use crate::{preferences::PreferencesError, runner::Runner};
+use crate::{extension::PlatformExtension, preferences::PreferencesError, runner::Runner};
 use std::{cell::RefCell, fmt, rc::Rc, sync::Arc};
 use vitral_reactive::ReactiveError;
 use vitral_render::RenderError;
@@ -28,6 +28,8 @@ pub enum Error {
     Preferences(PreferencesError),
     /// A file dialog could not be shown. The interface that asked is told too.
     FileDialog(FileDialogError),
+    /// An extension, such as a system tray or a webview, reported a problem.
+    Extension(String),
 }
 
 impl fmt::Display for Error {
@@ -40,6 +42,7 @@ impl fmt::Display for Error {
             Error::View(error) => error.fmt(f),
             Error::Preferences(error) => error.fmt(f),
             Error::FileDialog(error) => error.fmt(f),
+            Error::Extension(error) => write!(f, "an extension failed: {error}"),
         }
     }
 }
@@ -90,6 +93,8 @@ pub struct App {
 pub(crate) struct DevelopmentOptions {
     pub renderer: RendererPreference,
     pub inspector: bool,
+    /// Moved to the runner when it starts.
+    pub extensions: Vec<Box<dyn PlatformExtension>>,
 }
 
 impl Default for App {
@@ -145,6 +150,13 @@ impl App {
     /// Adds every binding of `keymap` to every window, after earlier ones.
     pub fn keymap(mut self, keymap: Keymap) -> Self {
         self.keymap = std::mem::take(&mut self.keymap).extend(keymap);
+        self
+    }
+
+    /// Adds an extension, such as a system tray, notifications or webviews from an optional
+    /// crate. Extensions are called in the order they were added.
+    pub fn extension(mut self, extension: impl PlatformExtension) -> Self {
+        self.development.extensions.push(Box::new(extension));
         self
     }
 

@@ -156,6 +156,67 @@ fn tabs_activate_on_arrows_and_show_only_one_panel() {
 }
 
 #[test]
+fn tabs_can_close_and_change_their_headers() {
+    use vitral_view::{DragPayload, DragStart, DropEffect};
+    let open = signal(vec!["Overview", "Details", "Notes"]);
+    let selected = signal(1);
+    let dropped = signal(None::<&'static str>);
+    let mut ui = TestHarness::new(400.0, 200.0, move || {
+        column((
+            vitral_view::dynamic(move || {
+                tabs(
+                    "Workspace",
+                    selected,
+                    open.get()
+                        .into_iter()
+                        .map(|name| {
+                            Tab::new(name, move || text(format!("{name} panel")))
+                                .closable("Close", move || {
+                                    open.update(|open| open.retain(|other| *other != name))
+                                })
+                                // The header can become a drag source.
+                                .header(move |header| {
+                                    header.on_drag_start(move |_| {
+                                        Some(DragStart::new(DragPayload::new(name)))
+                                    })
+                                })
+                        })
+                        .collect(),
+                )
+            }),
+            vitral_view::container(text("Drop here"))
+                .height(80.0)
+                .on_drag_over(|_| DropEffect::Move)
+                .on_drop(move |event| {
+                    dropped.set(event.payload.downcast_ref::<&'static str>().copied());
+                    DropEffect::Move
+                }),
+        ))
+    });
+    assert_eq!(ui.all_by_role(Role::Button).len(), 3);
+    // The close button closes its own tab and selects nothing new.
+    let close_notes = ui.all_by_role(Role::Button)[2].bounds;
+    ui.click(Point::new(
+        close_notes.origin.x + close_notes.size.width / 2.0,
+        close_notes.origin.y + close_notes.size.height / 2.0,
+    ));
+    assert_eq!(open.get(), vec!["Overview", "Details"]);
+    assert_eq!(selected.get(), 1);
+    // A tab dragged by its header carries what the change gave it.
+    let details = ui.get_by_role(Role::Tab, "Details").bounds;
+    let target = ui.find_text("Drop here").unwrap();
+    ui.drag(
+        Point::new(details.origin.x + 4.0, details.origin.y + 4.0),
+        Point::new(target.origin.x + 4.0, target.origin.y + 4.0),
+    );
+    assert_eq!(dropped.get(), Some("Details"));
+    // Delete closes the focused tab.
+    ui.focus_role(Role::Tab, "Overview");
+    ui.press("Delete");
+    assert_eq!(open.get(), vec!["Details"]);
+}
+
+#[test]
 fn splitter_supports_pointer_keyboard_and_minimums() {
     let ratio = signal(0.5);
     let mut ui = TestHarness::new(308.0, 200.0, move || {

@@ -14,8 +14,8 @@ mod style;
 #[cfg(feature = "svg")]
 pub use children::svg;
 pub use children::{
-    Children, View, bitmap, canvas, column, container, dynamic, empty, for_each, gpu_surface, row,
-    stroke, text, text_edit,
+    Children, View, bitmap, canvas, column, container, dynamic, empty, for_each, gpu_surface,
+    native_host, row, stroke, text, text_edit,
 };
 pub use layout::ScrollAxes;
 pub(crate) use layout::{LayoutBinding, LayoutEdit};
@@ -28,7 +28,7 @@ use crate::{
         CursorIcon, DragEndEvent, DragEvent, DragStart, DropEffect, FileDropEvent, KeyEvent,
         PointerEvent, Propagation,
     },
-    handles::{FocusHandle, GpuSurfaceHandle, Interaction, ScrollHandle},
+    handles::{FocusHandle, GpuSurfaceHandle, Interaction, NativeHostHandle, ScrollHandle},
     overlay::Overlay,
     prop::Prop,
     semantics::{Role, SemanticEdit},
@@ -142,6 +142,8 @@ pub(crate) enum Kind {
     Canvas(CanvasDrawFn),
     /// An application-owned `wgpu` surface.
     Surface(GpuSurface),
+    /// Room for content drawn outside the scene, such as a native child window.
+    NativeHost(NativeHostHandle),
     /// A line through three points, given as fractions of the element's size.
     Stroke(Prop<[Point; 3]>),
     Editor(EditorSpec),

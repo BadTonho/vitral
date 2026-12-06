@@ -5,6 +5,7 @@ use crate::{
     app::{DevelopmentOptions, Error, SharedErrorHook, ViewFn},
     clipboard::SystemClipboard,
     dialogs::{self, Answer},
+    extension::{ExtensionCx, ExtensionProxy, PlatformExtension, WindowAccess},
     input::{
         is_opaque, key_event, logical_point, modifiers, mouse_button, preedit_cursor, scroll_delta,
     },
@@ -48,6 +49,11 @@ pub(crate) enum UserEvent {
     Accessibility(accesskit_winit::Event),
     /// A file dialog was answered.
     FileDialog { id: u64, answer: Answer },
+    /// A message for the extension at `index`.
+    Extension {
+        index: usize,
+        message: Box<dyn std::any::Any + Send>,
+    },
 }
 
 impl From<accesskit_winit::Event> for UserEvent {
@@ -77,6 +83,11 @@ pub(crate) struct Runner {
     /// The error that stopped the application, returned by [`App::run`](crate::App::run).
     fatal: Option<Error>,
     development: DevelopmentOptions,
+    extensions: Vec<Box<dyn PlatformExtension>>,
+    /// The proxy shared with extensions, which may use it from other threads.
+    shared_proxy: Arc<Mutex<EventLoopProxy<UserEvent>>>,
+    /// When an extension asked to be woken, at the latest.
+    extension_wake: Option<Instant>,
 }
 
 impl Runner {
@@ -89,7 +100,21 @@ impl Runner {
         keymap: Keymap,
         development: DevelopmentOptions,
     ) -> Self {
+        let DevelopmentOptions {
+            renderer,
+            inspector,
+            extensions,
+        } = development;
+        let development = DevelopmentOptions {
+            renderer,
+            inspector,
+            extensions: Vec::new(),
+        };
+        let shared_proxy = Arc::new(Mutex::new(proxy.clone()));
         Self {
+            extensions,
+            shared_proxy,
+            extension_wake: None,
             pending,
             windows: Vec::new(),
             text,
@@ -111,6 +136,51 @@ impl Runner {
 
     pub fn into_fatal(self) -> Option<Error> {
         self.fatal.clone()
+    }
+
+    fn window_access(&self) -> Vec<WindowAccess> {
+        self.windows
+            .iter()
+            .map(|open| WindowAccess {
+                key: open.key,
+                window: open.window.clone(),
+            })
+            .collect()
+    }
+
+    /// Calls `call` on every extension, then reports what they reported and keeps the
+    /// earliest time they asked to be woken.
+    fn with_extensions(
+        &mut self,
+        event_loop: Option<&ActiveEventLoop>,
+        mut call: impl FnMut(usize, &mut dyn PlatformExtension, &mut ExtensionCx),
+    ) {
+        if self.extensions.is_empty() {
+            return;
+        }
+        let windows = self.window_access();
+        let mut extensions = std::mem::take(&mut self.extensions);
+        for (index, extension) in extensions.iter_mut().enumerate() {
+            let proxy = ExtensionProxy::new(index, self.shared_proxy.clone());
+            let mut cx = ExtensionCx::new(proxy, self.hub.clone(), windows.clone());
+            call(index, extension.as_mut(), &mut cx);
+            for error in cx.errors {
+                self.report(&error);
+            }
+            if let Some(wake) = cx.wake_at {
+                self.extension_wake = Some(
+                    self.extension_wake
+                        .map_or(wake, |earlier| earlier.min(wake)),
+                );
+            }
+            if cx.exit
+                && let Some(event_loop) = event_loop
+            {
+                event_loop.exit();
+            }
+        }
+        // Extensions added while calling are not possible, so the list is put back whole.
+        self.extensions = extensions;
     }
 
     fn report(&self, error: &Error) {
@@ -176,6 +246,14 @@ impl Runner {
             self.development.renderer,
             options.background.is_some_and(|color| !is_opaque(color)),
         )?;
+        let access = WindowAccess {
+            key,
+            window: window.clone(),
+        };
+        let mut services = vitral_view::Services::new();
+        for extension in &mut self.extensions {
+            extension.services(&access, &mut services);
+        }
         let tree_options = TreeOptions {
             text: Some(self.text.clone()),
             clock: None,
@@ -186,6 +264,7 @@ impl Runner {
             default_keymap: None,
             platform: vitral_view::Platform::current(),
             window: Some((self.hub.clone(), key)),
+            services,
         };
         let tree = self
             .scope
@@ -215,6 +294,9 @@ impl Runner {
         open.sync_system_state();
         self.windows.push(open);
         self.report_tree_errors(self.windows.len() - 1);
+        self.with_extensions(Some(event_loop), |_, extension, cx| {
+            extension.window_opened(&access, cx);
+        });
         Ok(())
     }
 
@@ -256,6 +338,7 @@ impl Runner {
         // Their answers would reach an interface that is gone.
         self.dialogs.retain(|_, (window, _)| *window != key);
         self.hub.closed(key);
+        self.with_extensions(None, |_, extension, cx| extension.window_closed(key, cx));
     }
 
     fn window_of(&mut self, key: WindowKey) -> Option<&mut OpenWindow> {
@@ -276,7 +359,13 @@ impl Runner {
                 self.run_command(event_loop, command);
             }
         }
-        if self.windows.is_empty() && !self.hub.has_commands() {
+        if self.windows.is_empty()
+            && !self.hub.has_commands()
+            && !self
+                .extensions
+                .iter()
+                .any(|extension| extension.keeps_running())
+        {
             event_loop.exit();
         }
     }
@@ -352,6 +441,12 @@ impl Runner {
 }
 
 impl ApplicationHandler<UserEvent> for Runner {
+    fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        for extension in &mut self.extensions {
+            extension.exiting();
+        }
+    }
+
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         let proxy = self.proxy.clone();
         set_change_hook(move || {
@@ -363,6 +458,7 @@ impl ApplicationHandler<UserEvent> for Runner {
         }
         if self.preferences.is_none() {
             self.start_preferences();
+            self.with_extensions(Some(event_loop), |_, extension, cx| extension.started(cx));
         }
         let pending = std::mem::take(&mut self.pending);
         for (options, view) in pending {
@@ -392,7 +488,7 @@ impl ApplicationHandler<UserEvent> for Runner {
         }
     }
 
-    fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: UserEvent) {
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
         match event {
             UserEvent::Changed => self.request_redraws(),
             UserEvent::PreferencesChanged => self.refresh_preferences(),
@@ -402,15 +498,29 @@ impl ApplicationHandler<UserEvent> for Runner {
                     self.answer(done, answer);
                 }
             }
+            UserEvent::Extension { index, message } => {
+                let mut message = Some(message);
+                self.with_extensions(Some(event_loop), |at, extension, cx| {
+                    if at == index
+                        && let Some(message) = message.take()
+                    {
+                        extension.message(message, cx);
+                    }
+                });
+            }
         }
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        self.extension_wake = None;
+        self.with_extensions(Some(event_loop), |_, extension, cx| {
+            extension.about_to_wait(cx);
+        });
         if self.fatal.is_none() {
             self.run_commands(event_loop);
         }
         let now = Instant::now();
-        let mut next: Option<Instant> = None;
+        let mut next: Option<Instant> = self.extension_wake;
         for open in &mut self.windows {
             // A window with nothing to show, such as a minimized one, is not drawn, so
             // waking for it would only spin.

@@ -1,0 +1,29 @@
+[package]
+name = "vitral-dock"
+description = "Docking panels for the Vitral UI framework: tab groups in resizable splits, drag to dock and floating windows."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[features]
+default = []
+# Saving and restoring layouts with serde.
+serde = ["dep:serde"]
+
+[dependencies]
+vitral-core.workspace = true
+vitral-layout.workspace = true
+vitral-reactive.workspace = true
+vitral-theme.workspace = true
+vitral-view.workspace = true
+vitral-widgets.workspace = true
+serde = { workspace = true, optional = true }
+
+[dev-dependencies]
+vitral-testing = { path = "../testing" }
+serde_json = "1"

@@ -1,0 +1,24 @@
+[package]
+name = "vitral-webview"
+description = "Embedded webviews for the Vitral UI framework, on Windows, Linux and macOS."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+vitral-core.workspace = true
+vitral-platform.workspace = true
+vitral-reactive.workspace = true
+vitral-view.workspace = true
+wry.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
+
+[dev-dependencies]
+vitral-testing = { path = "../testing" }

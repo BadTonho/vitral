@@ -9,6 +9,7 @@
 mod app;
 mod clipboard;
 mod dialogs;
+mod extension;
 mod input;
 mod inspector;
 mod preferences;
@@ -17,5 +18,7 @@ mod window;
 mod window_renderer;
 
 pub use app::{App, Error, RendererPreference};
+pub use extension::{ExtensionCx, ExtensionProxy, PlatformExtension, WindowAccess};
 pub use preferences::PreferencesError;
+pub use raw_window_handle;
 pub use vitral_view::WindowOptions;

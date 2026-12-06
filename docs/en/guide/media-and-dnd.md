@@ -87,8 +87,8 @@ Use `vitral::render::wgpu` to guarantee the exact same `wgpu` version used by th
 
 Any `'static` Rust value can be dragged using `DragPayload::new(value)`:
 
-- **Source:** `.on_drag_start(|_| Some(DragStart::new(DragPayload::new(id)).label("Card")))` and `.on_drag_end(|end| ...)`. A 5 logical pixel threshold keeps ordinary clicks working. Pressing `Escape` cancels an active drag.
-- **Target:** `.on_drag_enter(...)`, `.on_drag_over(|e| DropEffect::Move)`, `.on_drag_leave(...)`, and `.on_drop(|e| ...)`. The pointer cursor automatically reflects `Move`, `Copy` or `NotAllowed`.
+- **Source:** `.on_drag_start(|_| Some(DragStart::new(DragPayload::new(id)).label("Card")))` and `.on_drag_end(|end| ...)`. A 5 logical pixel threshold keeps ordinary clicks working. Pressing `Escape` cancels an active drag. `DragEndEvent` tells the effect, whether the drag was cancelled, where the pointer was last and whether it was released outside the window (`outside`), which lets a source tear an item out into a new window. Windows, macOS and X11 keep sending pointer events outside the window while a button is held, so they report it.
+- **Target:** `.on_drag_enter(...)`, `.on_drag_over(|e| DropEffect::Move)`, `.on_drag_leave(...)`, and `.on_drop(|e| ...)`. The pointer cursor automatically reflects `Move`, `Copy` or `NotAllowed`. `DragEvent` carries the pointer position in the window and in the target (`local`), and the target's `size`, to tell which part of it the pointer is over, as [docking panels](docking.md) do for their drop zones.
 
 ### External OS file drop
 

@@ -52,7 +52,7 @@ dialog(confirm, "Excluir esta foto?", move || {
 .alert()
 ```
 
-Um diálogo é modal: enquanto está aberto, nada mais na janela recebe o ponteiro ou o foco, e os leitores de tela recebem apenas o diálogo e o que está acima dele. Ele não ocupa espaço, então coloque-o em qualquer lugar da view. O foco vai para o primeiro controle (`.initial_focus(...)` escolhe outro, como a resposta segura), o Tab fica dentro, e o foco volta quando ele fecha. Escape o fecha (`.close_on_escape(false)` o mantém) e um clique fora não (`.close_on_outside_press(true)` permite). `.on_dismiss(...)` informa por que ele se fechou.
+Um diálogo é modal: enquanto está aberto, nada mais na janela recebe o ponteiro ou o foco, e os leitores de tela recebem apenas o diálogo e o que está acima dele. Ele não ocupa espaço, então coloque-o em qualquer lugar da view. O foco vai para o primeiro controle (`.initial_focus(...)` escolhe outro, como a resposta segura), o Tab fica dentro, e o foco volta quando ele fecha. Um conteúdo que move o foco para dentro de si enquanto é construído, como um calendário que foca o dia selecionado, mantém esse foco, e o foco continua voltando para onde estava quando a camada fecha. Escape o fecha (`.close_on_escape(false)` o mantém) e um clique fora não (`.close_on_outside_press(true)` permite). `.on_dismiss(...)` informa por que ele se fechou.
 
 Atalhos da janela inteira, vinculados com `App::bind` ou `App::keymap`, continuam funcionando com um diálogo aberto.
 

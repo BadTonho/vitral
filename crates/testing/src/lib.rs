@@ -33,9 +33,9 @@ use vitral_text::{Selection, TextSystem};
 use vitral_theme::SystemPreferences;
 use vitral_view::{
     Code, ElementId, Key, KeyEvent, Keymap, ManualClock, MemoryClipboard, Modifiers, MouseButton,
-    NamedKey, Platform, Role, ScrollDelta, SemanticAction, SemanticNode, SemanticTree, Shortcut,
-    ShortcutKey, TextInfo, ThemeChoice, TreeOptions, View, ViewError, ViewTree, WindowCommand,
-    WindowHub, WindowKey, WindowOptions,
+    NamedKey, Platform, Role, ScrollDelta, SemanticAction, SemanticNode, SemanticTree, Services,
+    Shortcut, ShortcutKey, TextInfo, ThemeChoice, TreeOptions, View, ViewError, ViewTree,
+    WindowCommand, WindowHub, WindowKey, WindowOptions,
 };
 
 /// The font used to measure text in tests: Inter 4.1 Regular, under the SIL Open Font License
@@ -51,6 +51,8 @@ pub struct HarnessOptions {
     pub preferences: SystemPreferences,
     /// Window-wide bindings, as an application would give them.
     pub keymap: Keymap,
+    /// Values for `use_service`, such as fakes of what platform extensions provide.
+    pub services: Services,
 }
 
 impl Default for HarnessOptions {
@@ -60,7 +62,17 @@ impl Default for HarnessOptions {
             theme: ThemeChoice::default(),
             preferences: SystemPreferences::default(),
             keymap: Keymap::new(),
+            services: Services::new(),
         }
+    }
+}
+
+impl HarnessOptions {
+    /// Adds a value for `use_service`, such as a fake tray or notifier.
+    #[must_use]
+    pub fn service<T: 'static>(mut self, value: Rc<T>) -> Self {
+        self.services.insert(value);
+        self
     }
 }
 
@@ -143,6 +155,7 @@ impl TestHarness {
             default_keymap: None,
             platform: options.platform,
             window: Some((hub.clone(), window)),
+            services: options.services,
         };
         let mut harness = Self {
             tree: Some(scope.run(|| ViewTree::with_options(tree_options, view))),

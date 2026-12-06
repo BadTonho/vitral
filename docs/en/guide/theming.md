@@ -49,7 +49,7 @@ column(content)
 
 | Group | Contents |
 | --- | --- |
-| `colors` | Colors by role: surface, raised surface, text, muted text, accent, accent text, border, control border, focus ring, danger, danger text, warning, success, selection, scrollbar, and disabled text, surface and border. |
+| `colors` | Colors by role: surface, raised surface, text, muted text, accent, accent text, border, control border, focus ring, danger, danger text, warning, success, selection, scrollbar, and disabled text, surface and border; plus `data`, eight colors for data that must be told apart, such as chart series or code tokens, each with a contrast of at least 4.5:1 against the surface. |
 | `shape` | Corner radii (small, medium, large), border widths, focus ring width and offset, scrollbar width. |
 | `spacing` | Eight spacing steps, from tight to loose. |
 | `typography` | A `TextStyle` per text role: display, title, heading, body, label, caption and code. |

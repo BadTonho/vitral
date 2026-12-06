@@ -36,12 +36,33 @@ pub use vitral_core::{
     Bitmap, BitmapError, Border, Color, Corners, Edges, ImageFilter, Outline, ParseColorError,
     Point, Rect, Shadow, Size,
 };
-pub use vitral_platform::{App, Error, PreferencesError, RendererPreference, WindowOptions};
+pub use vitral_platform::{
+    App, Error, ExtensionCx, ExtensionProxy, PlatformExtension, PreferencesError,
+    RendererPreference, WindowAccess, WindowOptions,
+};
 
+/// Line, area, bar, scatter and pie charts.
+#[cfg(feature = "charts")]
+pub use vitral_charts as charts;
+/// A read-only code view with line numbers, selection and highlighting.
+#[cfg(feature = "code-view")]
+pub use vitral_code_view as code_view;
+/// A color picker and a button that opens one.
+#[cfg(feature = "color-picker")]
+pub use vitral_color_picker as color_picker;
 /// Geometry, colors and paint types.
 pub use vitral_core as core;
+/// A calendar and a date field.
+#[cfg(feature = "date-picker")]
+pub use vitral_date_picker as date_picker;
+/// Panels in tab groups that people split, rearrange and float into windows.
+#[cfg(feature = "dock")]
+pub use vitral_dock as dock;
 /// Flexbox and Grid layout.
 pub use vitral_layout as layout;
+/// The system's notifications.
+#[cfg(feature = "notifications")]
+pub use vitral_notify as notify;
 /// Windows and the event loop.
 pub use vitral_platform as platform;
 /// Signals, memos and effects.
@@ -52,8 +73,14 @@ pub use vitral_render as render;
 pub use vitral_text as text_system;
 /// Theme tokens, Vitral's own theme and the system preferences.
 pub use vitral_theme as theme;
+/// An icon with a menu in the system tray.
+#[cfg(feature = "tray")]
+pub use vitral_tray as tray;
 /// Elements, builders, input, focus, shortcuts and actions.
 pub use vitral_view as view;
+/// Web pages inside the interface.
+#[cfg(feature = "webview")]
+pub use vitral_webview as webview;
 /// The basic components, their looks and Vitral's own look.
 pub use vitral_widgets as widgets;
 
@@ -90,6 +117,7 @@ pub mod prelude {
         for_each, gpu_surface, row, text, text_edit, use_clipboard, use_theme, use_theme_choice,
         virtual_list,
     };
+    pub use vitral_view::{NativeBounds, NativeHostHandle, WindowKey, native_host, use_service};
     pub use vitral_widgets::{
         Binding, Emphasis, GridColumn, GridSort, Look, Menu, MenuItem, NumberFormat, SelectOption,
         Tab, Toast, ToastKind, TreeItem, button, checkbox, context_menu, data_grid, dialog, image,

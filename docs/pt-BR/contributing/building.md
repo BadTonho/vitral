@@ -3,6 +3,7 @@
 ## Requisitos
 
 - Rust 1.89 ou mais recente (o `rust-version` de todas as crates; a CI confere), com os componentes `rustfmt` e `clippy`.
+- No Linux, o WebKitGTK para a feature `webview`, que `--all-features` inclui: `sudo apt install libwebkit2gtk-4.1-dev` no Debian e no Ubuntu, `sudo dnf install webkit2gtk4.1-devel` no Fedora.
 
 ## Comandos
 
@@ -18,7 +19,7 @@ cargo test -p vitral-widgets --no-default-features
 
 `cargo test --workspace` inclui duas verificações do workspace. `vitral_workspace_is_self_contained` falha quando alguma crate tem uma dependência `path` fora deste repositório. `published_crates_ship_the_license_files` falha quando uma crate publicável não tem `LICENSE-MIT` ou `LICENSE-APACHE`, ou quando as cópias dela diferem das que estão na raiz: o Cargo só empacota arquivos de dentro da pasta da crate, então cada crate publicada mantém a própria cópia. Os testes precisam do `cargo` disponível, o que sempre acontece quando eles rodam pelo Cargo.
 
-`--all-features` inclui os diálogos de arquivo, que são opcionais; compile também o `vitral` sem ela depois de mudá-los.
+`--all-features` inclui os diálogos de arquivo, que são opcionais, e todas as crates opcionais; compile também o `vitral` sem ela depois de mudá-los.
 
 ## Testes de GPU
 
@@ -43,6 +44,12 @@ cargo run -p vitral --example order_form
 cargo run -p vitral --example dashboard
 cargo run -p vitral --example custom_look
 cargo run -p vitral --example photo_library --features file-dialogs
+cargo run -p vitral --example vector_studio --features svg
+cargo run -p vitral --example background_sync --features tray,notifications
+cargo run -p vitral --example help_browser --features webview
+cargo run -p vitral --example sales_dashboard --features charts
+cargo run -p vitral --example booking_form --features date-picker,color-picker
+cargo run -p vitral --example source_browser --features code-view,dock
 ```
 
 Coisas que os testes não cobrem e que vale experimentar à mão: digitar com um método de entrada (por exemplo, japonês, também em campos de senha e numéricos), a área de transferência do sistema com outras aplicações, e mudar o modo escuro, a cor de destaque, o alto contraste ou o tamanho do texto nas configurações do sistema com um exemplo aberto. Depois de mudanças nos componentes, use a `gallery` só com o teclado, nas escalas de 100%, 150% e 200%, com um leitor de tela, e abra um select perto de cada borda da janela.

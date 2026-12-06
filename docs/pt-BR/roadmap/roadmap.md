@@ -75,7 +75,7 @@ Todos os temas são construídos sobre os mesmos tokens, então podem ser combin
 4. **Camadas e janelas** (concluído na 0.0.5): animações (transições, molas e a opção "reduzir movimento" do sistema), popovers, menus, diálogos, toasts, várias janelas e diálogos de arquivo, além de superfícies translúcidas com desfoque do fundo, que completam a variante Equilibrada e habilitam a variante Vidro. O desfoque mostra o que está atrás de uma superfície dentro da janela; a janela em si é opaca. Os componentes novos não foram conferidos com leitor de tela.
 5. **Mídia** (concluído na 0.0.6): decodificação de imagens (feature `images`), filtragem linear/nearest e tintagem, renderização SVG em HiDPI via `resvg` (feature `svg`), um canvas vetorial 2D reativo, uma superfície `wgpu` da própria aplicação composta com cantos arredondados e camadas translúcidas (para jogos, CAD, vídeo e 3D), e arrastar e soltar interno e de arquivos do sistema operacional.
 6. **Componentes avançados** (implementados na versão em desenvolvimento): grade editável e virtualizada, árvore virtualizada, abas, painéis divididos, inspetor de elementos somente leitura e renderização opcional por software quando a inicialização da GPU falha. Veja [Componentes avançados](../guide/advanced-components.md).
-7. **Integração com o sistema:** webviews, bandeja do sistema, notificações e crates opcionais como gráficos, seletores de data e cor, uma visão de código e painéis acopláveis.
+7. **Integração com o sistema** (implementada na versão em desenvolvimento): um ponto de extensão para crates opcionais (extensões de plataforma, serviços e hosts nativos), um ícone na bandeja do sistema, notificações do sistema e webviews, além de crates opcionais de gráficos, seletores de data e de cor, um visualizador de código e painéis encaixáveis, cada uma atrás de uma feature do `vitral`. Veja [Integração com o sistema](../guide/system-integration.md), [Gráficos](../guide/charts.md), [Seletores de data e de cor](../guide/pickers.md), [Visualizador de código](../guide/code-view.md), [Painéis encaixáveis](../guide/docking.md) e [Extensões](../architecture/extensions.md).
 8. **Visuais do sistema:** os temas de sistema na ordem acima (Fluent, macOS, depois Adwaita e Breeze), e um acabamento final das variantes próprias do Vitral.
 
 Cada estágio adiciona testes para tudo o que entrega e exemplos de tipos diferentes de aplicação.
@@ -95,3 +95,14 @@ Encontrados com o Narrator no Windows (em português), usando o exemplo `gallery
 - **Não conferido.** Os estilos Neutral e Unstyled, os modos claro, escuro e de alto contraste escolhidos no exemplo, campos inválidos, descrições e os outros exemplos.
 - **Componentes do estágio 4.** Popovers, menus, diálogos, toasts e os anúncios deles não foram experimentados com o Narrator nem com outro leitor de tela. A semântica deles só é conferida em testes.
 - **Componentes do estágio 6.** Grade, árvore, abas e painéis divididos têm testes automatizados de teclado e acessibilidade. Os anúncios ainda precisam de verificação manual com Narrator, VoiceOver e Orca.
+- **Componentes do estágio 7.** Gráficos, calendários, seletores de cor, o visualizador de código e os painéis encaixáveis só são conferidos em testes. O visualizador de código ainda não expõe a seleção às tecnologias assistivas.
+
+### Estágio 7
+
+- **Verificação manual.** O ícone na bandeja, as notificações e as webviews foram construídos e testados com simulações, e o código de sistema deles compila para cada plataforma na CI. Ainda precisam ser experimentados à mão: no Windows, com os exemplos `background_sync` e `help_browser`, e no Linux (KDE, GNOME com AppIndicator, Xfce) e no macOS, onde nada foi experimentado ainda.
+- **Webviews no Wayland.** Uma página não pode ser colocada dentro de uma janela Wayland, então informa `Unsupported` nele. O XWayland funciona.
+- **Webviews acima da interface.** Uma página é uma janela nativa, então sempre aparece acima do que o Vitral desenha. Ela se esconde enquanto algo a cobre, em vez de ser desenhada por baixo.
+- **Notificações no macOS** exigem que a aplicação esteja num bundle.
+- **Visualizador de código.** Não há quebra de linha. Caracteres que as fontes desenham mais largos que uma célula, como muitos do Leste Asiático, não são medidos. Um Shift+clique não estende a seleção, porque os eventos do ponteiro não trazem as teclas modificadoras.
+- **Camadas que não cabem.** Um popover ou calendário mais alto que a janela é cortado, em vez de encolher ou rolar.
+- **Painéis encaixáveis.** Abas não podem ser arrastadas entre janelas, então um grupo flutuante só volta quando sua janela fecha ou pelo menu da aba. Janelas flutuantes abrem na posição padrão do sistema.

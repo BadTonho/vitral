@@ -197,6 +197,8 @@ fn internal_drag_cancels_on_escape() {
         Some(DragEndEvent {
             effect: DropEffect::None,
             cancelled: true,
+            position: Point::new(60.0, 20.0),
+            outside: false,
         })
     );
 }

@@ -18,6 +18,7 @@ mod focus;
 mod inspection;
 mod keyboard;
 mod layout;
+mod native;
 mod node;
 mod overlay;
 mod paint;
@@ -36,7 +37,9 @@ use crate::{
     event::{CursorIcon, KeyEvent, Modifiers, MouseButton, ScrollDelta},
     overlay::DismissReason,
     semantics::{SemanticAction, SemanticTree},
-    services::{Clipboard, ClipboardError, ClipboardHandle, Clock, MemoryClipboard, SystemClock},
+    services::{
+        Clipboard, ClipboardError, ClipboardHandle, Clock, MemoryClipboard, Services, SystemClock,
+    },
     shortcut::{ParseShortcutError, Platform},
     theming::{ThemeChoice, ThemeContext},
     windows::{WindowContext, WindowHub, WindowKey},
@@ -115,6 +118,9 @@ pub struct TreeOptions {
     /// The application's windows and which of them this tree shows. Without it, the
     /// interface cannot open windows or file dialogs.
     pub window: Option<(WindowHub, WindowKey)>,
+    /// Values for [`use_service`](crate::use_service), such as those added by platform
+    /// extensions.
+    pub services: Services,
 }
 
 impl Default for TreeOptions {
@@ -129,6 +135,7 @@ impl Default for TreeOptions {
             default_keymap: None,
             platform: Platform::current(),
             window: None,
+            services: Services::new(),
         }
     }
 }
@@ -161,6 +168,7 @@ impl ViewTree {
             default_keymap,
             platform,
             window,
+            services,
         } = options;
         let clipboard = clipboard.unwrap_or_else(|| Rc::new(MemoryClipboard::new()));
         let scope = Scope::new();
@@ -174,6 +182,7 @@ impl ViewTree {
             let themes = ThemeContext::new(theme, preferences);
             provide_context(themes);
             provide_context(ClipboardHandle(clipboard.clone()));
+            provide_context(services);
             let mut errors = Vec::new();
             errors.extend(keymap.errors.iter().cloned().map(ViewError::Shortcut));
             let inner: Shared = Rc::new(RefCell::new(Inner {
@@ -210,6 +219,7 @@ impl ViewTree {
                 clock,
                 clipboard,
                 deferred: Vec::new(),
+                native_hosts: Vec::new(),
                 errors,
                 scroll_dirty: false,
                 reveal_caret: None,
@@ -307,6 +317,9 @@ impl ViewTree {
         }
         drag::paint_preview(&inner, &mut scene);
         inner.needs_paint = false;
+        inner.report_native_hosts(&scene);
+        drop(inner);
+        settle(&self.inner);
         scene
     }
 
@@ -635,7 +648,8 @@ fn collect_texts(inner: &Inner, id: ElementId, out: &mut Vec<TextInfo>) {
         | NodeKind::Stroke { .. }
         | NodeKind::Image(_)
         | NodeKind::Canvas(_)
-        | NodeKind::Surface(_) => None,
+        | NodeKind::Surface(_)
+        | NodeKind::NativeHost(_) => None,
         #[cfg(feature = "svg")]
         NodeKind::Svg(_) => None,
     };

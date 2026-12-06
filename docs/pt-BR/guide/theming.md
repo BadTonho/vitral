@@ -49,7 +49,7 @@ column(content)
 
 | Grupo | Conteúdo |
 | --- | --- |
-| `colors` | Cores por função: superfície, superfície elevada, texto, texto secundário, destaque, texto sobre destaque, borda, borda de controle, anel de foco, perigo, texto sobre perigo, aviso, sucesso, seleção, barra de rolagem, e texto, superfície e borda desabilitados. |
+| `colors` | Cores por função: superfície, superfície elevada, texto, texto secundário, destaque, texto sobre destaque, borda, borda de controle, anel de foco, perigo, texto sobre perigo, aviso, sucesso, seleção, barra de rolagem, e texto, superfície e borda desabilitados; além de `data`, oito cores para dados que precisam ser distinguidos, como as séries de um gráfico ou os tokens de código, cada uma com contraste de pelo menos 4,5:1 sobre a superfície. |
 | `shape` | Raios dos cantos (pequeno, médio, grande), larguras de borda, largura e distância do anel de foco, largura da barra de rolagem. |
 | `spacing` | Oito passos de espaçamento, do mais justo ao mais folgado. |
 | `typography` | Um `TextStyle` por função de texto: destaque, título, cabeçalho, corpo, rótulo, legenda e código. |

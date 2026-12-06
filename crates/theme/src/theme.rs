@@ -180,6 +180,10 @@ fn selection(color: Color, colors: &ColorRoles, mode: Mode) -> Color {
     color.with_alpha(alpha.max(0.1))
 }
 
+fn palette(colors: [&str; 8]) -> [Color; 8] {
+    colors.map(hex)
+}
+
 fn colors(mode: Mode) -> ColorRoles {
     match mode {
         Mode::Light => {
@@ -203,6 +207,10 @@ fn colors(mode: Mode) -> ColorRoles {
                 success: hex("#24773a"),
                 selection: accent.with_alpha(selection_alpha(mode)),
                 scrollbar: hex("#1b1d22").with_alpha(0.35),
+                data: palette([
+                    "#2463d9", "#c4530d", "#0f7f7a", "#7c3fd1", "#c2306b", "#6b7512", "#8a5a2b",
+                    "#4f6a8a",
+                ]),
             }
         }
         Mode::Dark => {
@@ -226,6 +234,10 @@ fn colors(mode: Mode) -> ColorRoles {
                 success: hex("#5cc97b"),
                 selection: accent.with_alpha(selection_alpha(mode)),
                 scrollbar: hex("#e8eaee").with_alpha(0.35),
+                data: palette([
+                    "#6f9bff", "#ff9a4d", "#3fcfa8", "#b98cff", "#ff6fa5", "#c9d34a", "#d9a066",
+                    "#9fb4d0",
+                ]),
             }
         }
         Mode::HighContrastLight => ColorRoles {
@@ -247,6 +259,10 @@ fn colors(mode: Mode) -> ColorRoles {
             success: hex("#004d14"),
             selection: hex("#0037b3").with_alpha(0.35),
             scrollbar: Color::BLACK.with_alpha(0.7),
+            data: palette([
+                "#0037b3", "#a33f00", "#00664d", "#5c1fb3", "#9e0055", "#4d5500", "#6b3d00",
+                "#000000",
+            ]),
         },
         Mode::HighContrastDark => ColorRoles {
             surface: Color::BLACK,
@@ -267,6 +283,10 @@ fn colors(mode: Mode) -> ColorRoles {
             success: hex("#7dff9b"),
             selection: hex("#ffd400").with_alpha(0.45),
             scrollbar: Color::WHITE.with_alpha(0.7),
+            data: palette([
+                "#ffd400", "#66d9ff", "#7dff9b", "#ff9eff", "#ff8080", "#ffffff", "#ffb366",
+                "#b3b3ff",
+            ]),
         },
     }
 }

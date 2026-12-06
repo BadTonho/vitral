@@ -14,7 +14,11 @@ categories.workspace = true
 default = ["vitral-look"]
 # Vitral's own look for the components. Without it, components draw nothing unless the
 # application provides a look.
-vitral-look = ["vitral-widgets/vitral-look"]
+vitral-look = [
+    "vitral-widgets/vitral-look",
+    "vitral-date-picker?/vitral-look",
+    "vitral-color-picker?/vitral-look",
+]
 # The system's file dialogs. Without it, asking for one reports that it is unavailable.
 file-dialogs = ["vitral-platform/file-dialogs"]
 # Decode PNG, JPEG, WebP, GIF and BMP files or bytes into a Bitmap.
@@ -23,6 +27,26 @@ images = ["vitral-core/images"]
 svg = ["vitral-render/svg", "vitral-view/svg", "vitral-widgets/svg"]
 # Use CPU rendering when no GPU backend can be initialized.
 software-renderer = ["vitral-platform/software-renderer"]
+# An icon with a menu in the system tray (notification area, menu bar or status area).
+tray = ["dep:vitral-tray"]
+# The system's notifications, with buttons.
+notifications = ["dep:vitral-notify"]
+# Web pages inside the interface, using the system's web engine. Needs WebKitGTK on Linux.
+webview = ["dep:vitral-webview"]
+# Line, area, bar, scatter and pie charts.
+charts = ["dep:vitral-charts"]
+# A calendar and a date field.
+date-picker = ["dep:vitral-date-picker"]
+# A color picker and a button that opens one.
+color-picker = ["dep:vitral-color-picker"]
+# A read-only code view with line numbers, selection and highlighting.
+code-view = ["dep:vitral-code-view"]
+# Highlighting for many languages in the code view, with Sublime Text grammars.
+syntect = ["code-view", "vitral-code-view?/syntect"]
+# Panels in tab groups that people split, rearrange and float into windows.
+dock = ["dep:vitral-dock"]
+# Saving and restoring dock layouts with serde.
+serde = ["vitral-dock?/serde"]
 
 [dependencies]
 vitral-core.workspace = true
@@ -34,7 +58,35 @@ vitral-text.workspace = true
 vitral-theme.workspace = true
 vitral-view.workspace = true
 vitral-widgets.workspace = true
+vitral-charts = { workspace = true, optional = true }
+vitral-code-view = { workspace = true, optional = true }
+vitral-color-picker = { workspace = true, optional = true }
+vitral-date-picker = { workspace = true, optional = true }
+vitral-dock = { workspace = true, optional = true }
+vitral-notify = { workspace = true, optional = true }
+vitral-tray = { workspace = true, optional = true }
+vitral-webview = { workspace = true, optional = true }
 
 [[example]]
 name = "vector_studio"
 required-features = ["svg"]
+
+[[example]]
+name = "background_sync"
+required-features = ["tray", "notifications"]
+
+[[example]]
+name = "help_browser"
+required-features = ["webview"]
+
+[[example]]
+name = "sales_dashboard"
+required-features = ["charts"]
+
+[[example]]
+name = "booking_form"
+required-features = ["date-picker", "color-picker"]
+
+[[example]]
+name = "source_browser"
+required-features = ["code-view", "dock"]

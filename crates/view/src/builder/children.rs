@@ -3,6 +3,7 @@
 use super::{EditorSpec, Element, Kind};
 use crate::{
     event::CursorIcon,
+    handles::NativeHostHandle,
     prop::{IntoProp, IntoText, Prop},
     tree::{ChildSlot, ChildrenBuilder},
 };
@@ -174,6 +175,14 @@ pub fn gpu_surface(painter: impl GpuPainter) -> Element {
         LayoutStyle::default(),
         Vec::new(),
     )
+}
+
+/// Room for content the interface does not draw itself, such as a webview or a video
+/// player's native child window. The element lays out and takes input like a container;
+/// `handle` reports where it is, what of it is clipped away and whether anything covers it,
+/// so the code owning the native content can follow it. Size it like any other element.
+pub fn native_host(handle: NativeHostHandle) -> Element {
+    Element::new(Kind::NativeHost(handle), LayoutStyle::default(), Vec::new())
 }
 
 /// A line through three points, such as a check mark or an arrow head, drawn in the text

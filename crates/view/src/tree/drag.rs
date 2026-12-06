@@ -9,7 +9,7 @@ use crate::event::{
     PointerEvent,
 };
 use std::path::PathBuf;
-use vitral_core::{Border, Corners, Point, Rect, Shadow};
+use vitral_core::{Border, Corners, Point, Rect, Shadow, Size};
 use vitral_render::{BoxPaint, Scene};
 
 /// How far the pointer must move (in logical pixels) while holding the left mouse button
@@ -37,6 +37,13 @@ pub(crate) enum DndState {
 pub(crate) struct FileDragState {
     pub target: Option<ElementId>,
     pub accepted: bool,
+}
+
+fn target_size(tree: &Shared, id: ElementId) -> Size {
+    tree.borrow()
+        .layout
+        .rect(id)
+        .map_or(Size::default(), |rect| rect.size)
 }
 
 fn local_point(tree: &Shared, id: ElementId, position: Point) -> Point {
@@ -167,6 +174,7 @@ fn update_active_target(tree: &Shared, position: Point) {
             let event = DragEvent {
                 position,
                 local: local_point(tree, new_id, position),
+                size: target_size(tree, new_id),
                 payload: payload.clone(),
             };
             with_handler(
@@ -183,6 +191,7 @@ fn update_active_target(tree: &Shared, position: Point) {
         let event = DragEvent {
             position,
             local: local_point(tree, target_id, position),
+            size: target_size(tree, target_id),
             payload,
         };
         let mut effect = None;
@@ -250,6 +259,7 @@ pub(crate) fn pointer_released(tree: &Shared, position: Point) -> bool {
             let event = DragEvent {
                 position,
                 local: local_point(tree, target_id, position),
+                size: target_size(tree, target_id),
                 payload,
             };
             let mut dropped = None;
@@ -266,9 +276,17 @@ pub(crate) fn pointer_released(tree: &Shared, position: Point) -> bool {
         settle(tree);
     }
 
+    let outside = tree.borrow().laid_out_size.is_some_and(|size| {
+        position.x < 0.0
+            || position.y < 0.0
+            || position.x >= size.width
+            || position.y >= size.height
+    });
     let end = DragEndEvent {
         effect: final_effect,
         cancelled: false,
+        position,
+        outside,
     };
     with_handler(tree, source, |node| &mut node.drag.drag_end, |h| h(&end));
     settle(tree);
@@ -282,7 +300,13 @@ pub(crate) fn cancel(tree: &Shared) -> bool {
     let Some(state) = state else {
         return false;
     };
-    let DndState::Active { source, target, .. } = state else {
+    let DndState::Active {
+        source,
+        target,
+        position,
+        ..
+    } = state
+    else {
         return false;
     };
     tree.borrow_mut().needs_paint = true;
@@ -293,6 +317,8 @@ pub(crate) fn cancel(tree: &Shared) -> bool {
     let end = DragEndEvent {
         effect: DropEffect::None,
         cancelled: true,
+        position,
+        outside: false,
     };
     with_handler(tree, source, |node| &mut node.drag.drag_end, |h| h(&end));
     settle(tree);

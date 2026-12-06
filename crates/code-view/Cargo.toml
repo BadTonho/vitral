@@ -1,0 +1,28 @@
+[package]
+name = "vitral-code-view"
+description = "A read-only, virtualized code view for the Vitral UI framework, with line numbers, selection and syntax highlighting."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[features]
+default = []
+# Highlighting for many languages with Sublime Text grammars, through syntect.
+syntect = ["dep:syntect"]
+
+[dependencies]
+vitral-core.workspace = true
+vitral-layout.workspace = true
+vitral-reactive.workspace = true
+vitral-text.workspace = true
+vitral-theme.workspace = true
+vitral-view.workspace = true
+syntect = { workspace = true, optional = true }
+
+[dev-dependencies]
+vitral-testing = { path = "../testing" }

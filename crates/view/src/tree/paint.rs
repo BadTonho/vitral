@@ -264,6 +264,9 @@ impl Inner {
                 let content = rect.inset(node.layout.padding);
                 scene.draw_surface(content, node.paint.corners, surface.surface.clone());
             }
+            NodeKind::NativeHost(handle) => {
+                scene.mark_native_area(handle.id, rect.inset(node.layout.padding));
+            }
             NodeKind::Stroke { points, width } => {
                 let points = points.map(|point| {
                     Point::new(

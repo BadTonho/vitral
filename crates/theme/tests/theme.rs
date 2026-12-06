@@ -29,6 +29,28 @@ fn every_text_color_reads_on_every_surface() {
 }
 
 #[test]
+fn data_colors_read_on_the_surface_and_differ_from_each_other() {
+    for mode in [
+        Mode::Light,
+        Mode::Dark,
+        Mode::HighContrastLight,
+        Mode::HighContrastDark,
+    ] {
+        let theme = Theme::vitral(Variant::Balanced, mode);
+        for (index, color) in theme.colors.data.iter().enumerate() {
+            let ratio = contrast_ratio(*color, theme.colors.surface);
+            assert!(ratio >= 4.5, "{mode:?} data color {index}: {ratio:.2}");
+        }
+        for (index, color) in theme.colors.data.iter().enumerate() {
+            assert!(
+                !theme.colors.data[index + 1..].contains(color),
+                "{mode:?} repeats data color {index}"
+            );
+        }
+    }
+}
+
+#[test]
 fn variants_differ_in_materials_and_high_contrast_is_always_opaque() {
     let neutral = Theme::vitral(Variant::Neutral, Mode::Light);
     let balanced = Theme::vitral(Variant::Balanced, Mode::Light);

@@ -57,7 +57,7 @@ pub use animation::{Animated, TimerHandle, Timers, animated, use_timers};
 pub use builder::svg;
 pub use builder::{
     Children, Element, Fit, ScrollAxes, View, bitmap, canvas, column, container, dynamic, empty,
-    for_each, gpu_surface, row, stroke, text, text_edit,
+    for_each, gpu_surface, native_host, row, stroke, text, text_edit,
 };
 pub use control::{Control, ControlAction, ControlCx, ControlEvent, ElementRef, GroupStep};
 pub use event::{
@@ -65,7 +65,10 @@ pub use event::{
     Key, KeyEvent, LINE_SCROLL, Modifiers, MouseButton, NamedKey, PointerEvent, Propagation,
     ScrollDelta,
 };
-pub use handles::{FocusHandle, GpuSurfaceHandle, Interaction, ScrollHandle, ScrollMetrics};
+pub use handles::{
+    FocusHandle, GpuSurfaceHandle, Interaction, NativeBounds, NativeHostHandle, ScrollHandle,
+    ScrollMetrics,
+};
 pub use overlay::{
     Corner, DismissReason, OutsidePress, Overlay, OverlayAlign, OverlayMotion, OverlayTab,
     Placement, Side,
@@ -76,8 +79,8 @@ pub use semantics::{
     SemanticTree, Semantics, TextCharacter, TextContent, TextLine, Toggled,
 };
 pub use services::{
-    Clipboard, ClipboardError, ClipboardHandle, Clock, ManualClock, MemoryClipboard, SystemClock,
-    use_clipboard,
+    Clipboard, ClipboardError, ClipboardHandle, Clock, ManualClock, MemoryClipboard, Services,
+    SystemClock, use_clipboard, use_service,
 };
 pub use shortcut::{
     IntoShortcut, Keystroke, LabelPart, Modifier, ParseShortcutError, Platform, Shortcut,

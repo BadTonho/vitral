@@ -1,0 +1,29 @@
+[package]
+name = "vitral-date-picker"
+description = "A calendar and a date field for the Vitral UI framework."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[features]
+default = ["vitral-look"]
+# Vitral's own look for the calendar's days. Without it, they draw only their numbers
+# unless the application provides a look.
+vitral-look = ["vitral-widgets/vitral-look"]
+
+[dependencies]
+vitral-core.workspace = true
+vitral-layout.workspace = true
+vitral-reactive.workspace = true
+vitral-render.workspace = true
+vitral-theme.workspace = true
+vitral-view.workspace = true
+vitral-widgets.workspace = true
+
+[dev-dependencies]
+vitral-testing = { path = "../testing" }

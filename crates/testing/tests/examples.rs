@@ -2,6 +2,9 @@
 
 // The example files themselves, so the tests cover exactly what `cargo run --example` shows.
 #[allow(dead_code)]
+#[path = "../../vitral/examples/booking_form.rs"]
+mod booking_form;
+#[allow(dead_code)]
 #[path = "../../vitral/examples/counter.rs"]
 mod counter;
 #[allow(dead_code)]
@@ -34,6 +37,12 @@ mod photo_library;
 #[allow(dead_code)]
 #[path = "../../vitral/examples/preferences.rs"]
 mod preferences;
+#[allow(dead_code)]
+#[path = "../../vitral/examples/sales_dashboard.rs"]
+mod sales_dashboard;
+#[allow(dead_code)]
+#[path = "../../vitral/examples/source_browser.rs"]
+mod source_browser;
 #[allow(dead_code)]
 #[path = "../../vitral/examples/themes.rs"]
 mod themes;
@@ -391,4 +400,94 @@ fn the_photo_library_deletes_with_a_way_back() {
         ui.take_window_commands().as_slice(),
         [vitral::view::WindowCommand::Open { options, .. }] if options.title == "Dunes"
     ));
+}
+
+#[test]
+fn the_sales_dashboard_filters_and_grows() {
+    let mut ui = TestHarness::new(1000.0, 700.0, sales_dashboard::sales_dashboard);
+    let revenue = ui.get_by_role(Role::Figure, "Revenue by region");
+    assert_eq!(
+        revenue.data.description.as_deref(),
+        Some("Monthly revenue in thousands of dollars, by region")
+    );
+    assert!(ui.has_text("Jan"));
+    // The last month in the tooltip is June until one is added.
+    ui.focus_role(Role::Figure, "Revenue by region");
+    ui.press("End");
+    assert!(ui.has_text("Jun"), "{:?}", ui.texts());
+    ui.click_text("Add a month");
+    ui.focus_role(Role::Figure, "Revenue by region");
+    ui.press("End");
+    assert!(ui.has_text("Jul"), "{:?}", ui.texts());
+    // The legend lists every region until one is chosen.
+    assert!(ui.has_text("West"));
+    ui.press("Home");
+    assert!(ui.has_text("North: $120k"), "{:?}", ui.texts());
+    ui.focus_role(Role::Figure, "Revenue by product");
+    ui.press("ArrowRight");
+    assert!(
+        ui.texts()
+            .iter()
+            .any(|text| text.text.starts_with("Subscriptions: $"))
+    );
+}
+
+#[test]
+fn the_booking_form_counts_nights_and_skips_booked_days() {
+    let mut ui = TestHarness::new(820.0, 760.0, booking_form::booking_form);
+    assert!(ui.has_text("Choose your dates"));
+    let days = ui.all_by_role(Role::GridCell);
+    assert_eq!(days.len(), 42);
+    let free = days
+        .iter()
+        .find(|day| !day.disabled)
+        .expect("a day that can be booked")
+        .name
+        .clone();
+    ui.click_role(Role::GridCell, &free);
+    assert!(
+        ui.texts()
+            .iter()
+            .any(|text| text.text.starts_with("1 night from")),
+        "{:?}",
+        ui.texts()
+    );
+    assert!(
+        ui.all_by_role(Role::GridCell)
+            .iter()
+            .any(|day| day.disabled)
+    );
+    ui.click_role(Role::Button, "Tag color, #2463d9");
+    ui.click_role(Role::Button, "Teal");
+    ui.press("Escape");
+    assert!(ui.find_role(Role::Button, "Tag color, #0f7f7a").is_some());
+}
+
+#[test]
+fn the_source_browser_opens_files_and_finds_in_them() {
+    let mut ui = TestHarness::new(1100.0, 720.0, source_browser::source_browser);
+    assert!(ui.find_role(Role::Document, "main.rs").is_some());
+    assert!(ui.has_text("fn"), "highlighted tokens");
+    // README.md opens beside the other files, and closes again.
+    ui.click_role(Role::Button, "README.md");
+    assert!(ui.find_role(Role::Document, "README.md").is_some());
+    assert!(ui.has_text("0 matches in README.md"));
+    let close = ui.all_by_role(Role::Button);
+    let readme = ui.get_by_role(Role::Tab, "README.md").bounds;
+    let button = close
+        .iter()
+        .find(|button| button.name == "Close" && readme.contains(button.bounds.origin))
+        .expect("the README tab closes");
+    let point = Point::new(
+        button.bounds.origin.x + button.bounds.size.width / 2.0,
+        button.bounds.origin.y + button.bounds.size.height / 2.0,
+    );
+    ui.click(point);
+    assert!(ui.find_role(Role::Document, "README.md").is_none());
+    // The tab before it is shown, and finding marks matches in it.
+    ui.click_role(Role::TextInput, "Find");
+    ui.type_text("word");
+    assert!(ui.has_text("4 matches in count.rs"));
+    ui.click_role(Role::Tab, "main.rs");
+    assert!(ui.has_text("6 matches in main.rs"));
 }

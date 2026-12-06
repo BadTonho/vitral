@@ -371,3 +371,32 @@ fn assistive_technology_finds_it_under_its_owner() {
     let popup = ui.get_by_role(Role::Group, "Popup");
     assert!(owner.children.contains(&popup.id));
 }
+
+#[test]
+fn content_that_takes_focus_as_it_is_built_keeps_it_and_gives_it_back() {
+    let open = signal(false);
+    let mut ui = TestHarness::new(400.0, 300.0, move || {
+        let overlay = Overlay::new(open, move || {
+            let chosen = vitral_view::FocusHandle::new();
+            let content = column((
+                container(text("Earlier"))
+                    .focusable()
+                    .semantics(Semantics::new(Role::Button)),
+                container(text("Chosen"))
+                    .focus(chosen)
+                    .semantics(Semantics::new(Role::Button)),
+            ));
+            // Asked for while building, before the overlay is shown.
+            chosen.focus();
+            content
+        })
+        .focus_first();
+        container(toggle("Open", open)).overlay(overlay)
+    });
+    ui.focus_role(Role::Button, "Open");
+    open.set(true);
+    assert_eq!(focused_name(&mut ui).as_deref(), Some("Chosen"));
+    ui.press("Escape");
+    assert!(!open.get());
+    assert_eq!(focused_name(&mut ui).as_deref(), Some("Open"));
+}

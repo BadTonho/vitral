@@ -190,6 +190,7 @@ fn build_in_scope(tree: &Shared, element: Element, parent: Option<ElementId>) ->
             surface,
             continuous: false,
         })),
+        Kind::NativeHost(handle) => NodeKind::NativeHost(handle),
         Kind::Stroke(path) => {
             points = Some(path);
             NodeKind::Stroke {

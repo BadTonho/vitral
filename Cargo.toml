@@ -21,6 +21,8 @@ accesskit_winit = "0.34.2"
 accesskit_consumer = "0.39.2"
 bytemuck = { version = "1.25.2", features = ["derive"] }
 pollster = "1.0.3"
+raw-window-handle = "0.6.2"
+wry = { version = "0.57", default-features = false, features = ["os-webview", "x11"] }
 rfd = "0.17.2"
 wgpu = "30.0.2"
 taffy = "0.16.0"
@@ -34,9 +36,13 @@ softbuffer = { version = "0.4.8", default-features = false }
 resvg = { version = "0.45", default-features = false }
 windows = "0.62.2"
 zbus = "5.19.0"
+serde = { version = "1", features = ["derive"] }
 objc2 = "0.6.5"
 objc2-foundation = { version = "0.3.2", default-features = false }
 objc2-app-kit = { version = "0.3.2", default-features = false }
+objc2-user-notifications = { version = "0.3.2", default-features = false }
+block2 = "0.6.2"
+syntect = { version = "5.3", default-features = false, features = ["default-syntaxes", "regex-fancy"] }
 vitral-core = { path = "crates/core", version = "0.0.6" }
 vitral-animation = { path = "crates/animation", version = "0.0.6" }
 vitral-reactive = { path = "crates/reactive", version = "0.0.6" }
@@ -48,3 +54,11 @@ vitral-view = { path = "crates/view", version = "0.0.6" }
 vitral-a11y = { path = "crates/a11y", version = "0.0.6" }
 vitral-platform = { path = "crates/platform", version = "0.0.6" }
 vitral-widgets = { path = "crates/widgets", version = "0.0.6", default-features = false }
+vitral-tray = { path = "crates/tray", version = "0.0.6" }
+vitral-notify = { path = "crates/notify", version = "0.0.6" }
+vitral-webview = { path = "crates/webview", version = "0.0.6" }
+vitral-charts = { path = "crates/charts", version = "0.0.6" }
+vitral-date-picker = { path = "crates/date-picker", version = "0.0.6", default-features = false }
+vitral-color-picker = { path = "crates/color-picker", version = "0.0.6", default-features = false }
+vitral-code-view = { path = "crates/code-view", version = "0.0.6" }
+vitral-dock = { path = "crates/dock", version = "0.0.6" }

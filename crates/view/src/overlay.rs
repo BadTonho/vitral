@@ -282,7 +282,9 @@ impl Overlay {
 
     /// Moves focus to the first element of the content that Tab stops at when the overlay
     /// opens, or to the content itself when it can take focus. An
-    /// [`Overlay::initial_focus`] element wins over it.
+    /// [`Overlay::initial_focus`] element wins over it, and content that moves focus into
+    /// itself as it is built, with [`FocusHandle::focus`](crate::FocusHandle::focus), keeps
+    /// it.
     pub fn focus_first(mut self) -> Self {
         self.options.focus_first = true;
         self

@@ -35,7 +35,7 @@ Goals:
 - **Embedded webviews** as part of the framework, not an afterthought.
 - **Fast with large interfaces:** long virtualized lists, large amounts of text and many panes stay smooth, without slowing down small apps.
 
-See the [roadmap](docs/en/roadmap/roadmap.md) for project status and [known screen reader issues](docs/en/roadmap/roadmap.md#technical-debt). The [advanced components guide](docs/en/guide/advanced-components.md) covers editable data grids, trees, tabs, split panes, the element inspector and optional CPU rendering.
+See the [roadmap](docs/en/roadmap/roadmap.md) for project status and [known screen reader issues](docs/en/roadmap/roadmap.md#technical-debt). The [advanced components guide](docs/en/guide/advanced-components.md) covers editable data grids, trees, tabs, split panes, the element inspector and optional CPU rendering. Optional crates add [a system tray icon, notifications and web pages](docs/en/guide/system-integration.md), [charts](docs/en/guide/charts.md), [date and color pickers](docs/en/guide/pickers.md), a [code view](docs/en/guide/code-view.md) and [docking panels](docs/en/guide/docking.md).
 
 ## Getting started
 
@@ -56,7 +56,15 @@ cargo run -p vitral --example custom_look
 cargo run -p vitral --example photo_library --features file-dialogs
 cargo run -p vitral --example inventory
 cargo run -p vitral --example outline_browser --features software-renderer -- --software
+cargo run -p vitral --example vector_studio --features svg
+cargo run -p vitral --example background_sync --features tray,notifications
+cargo run -p vitral --example help_browser --features webview
+cargo run -p vitral --example sales_dashboard --features charts
+cargo run -p vitral --example booking_form --features date-picker,color-picker
+cargo run -p vitral --example source_browser --features code-view,dock
 ```
+
+On Linux, the `webview` feature needs WebKitGTK; see [building and testing](docs/en/contributing/building.md).
 
 ## Crates
 
@@ -74,6 +82,14 @@ cargo run -p vitral --example outline_browser --features software-renderer -- --
 | `vitral-platform` | `App`, windows, the event loop (`winit`), the clipboard (`arboard`) and the system preferences. |
 | `vitral-animation` | Values that move: interpolation, easing, springs and tweens. |
 | `vitral-a11y` | Screen reader support: the interface's semantics to AccessKit and back. |
+| `vitral-tray` | An icon with a menu in the system tray (`tray` feature of `vitral`). |
+| `vitral-notify` | The system's notifications, with buttons (`notifications` feature). |
+| `vitral-webview` | Web pages inside the interface, with the system's web engine (`webview` feature). |
+| `vitral-charts` | Line, area, bar, scatter and pie charts (`charts` feature). |
+| `vitral-date-picker` | A calendar and a date field (`date-picker` feature). |
+| `vitral-color-picker` | A color picker and a button that opens one (`color-picker` feature). |
+| `vitral-code-view` | A read-only, virtualized code view with highlighting (`code-view` and `syntect` features). |
+| `vitral-dock` | Panels in tab groups that people split, rearrange and float into windows (`dock` feature). |
 | `vitral-testing` | Internal for now: drives interfaces in tests without a window. |
 | `vitral-workspace-checks` | Internal: fails the tests if the workspace depends on code outside it or a published crate lacks its license files. |
 

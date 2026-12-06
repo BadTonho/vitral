@@ -286,6 +286,19 @@ impl WindowHub {
         self.hub.registry.borrow_mut().commands.push(command);
     }
 
+    /// Opens windows of this application from outside a view, such as from a platform
+    /// extension.
+    pub fn windows(&self) -> Windows {
+        Windows {
+            hub: Some(self.clone()),
+        }
+    }
+
+    /// A handle to `window`, from outside a view.
+    pub fn window(&self, window: WindowKey) -> WindowHandle {
+        self.handle(Some(window))
+    }
+
     fn handle(&self, key: Option<WindowKey>) -> WindowHandle {
         WindowHandle {
             hub: Rc::downgrade(&self.hub),

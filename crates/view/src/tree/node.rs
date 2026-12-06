@@ -14,7 +14,7 @@ use crate::{
     },
     control::{ElementRef, SharedControl},
     event::{CursorIcon, KeyEvent, Modifiers, MouseButton},
-    handles::{Interaction, ScrollHandle, ScrollMetrics},
+    handles::{Interaction, NativeBounds, NativeHostHandle, ScrollHandle, ScrollMetrics},
     semantics::{Role, SemanticData},
     services::{Clipboard, Clock},
 };
@@ -156,6 +156,7 @@ pub(crate) enum NodeKind {
     Svg(Box<SvgState>),
     Canvas(Box<CanvasState>),
     Surface(Box<SurfaceState>),
+    NativeHost(NativeHostHandle),
     Editor(Box<EditorState>),
 }
 
@@ -356,6 +357,9 @@ pub(crate) struct Inner {
     pub clipboard: Rc<dyn Clipboard>,
     /// Work that changes signals or runs application code, done once the tree is released.
     pub deferred: Vec<Task>,
+    /// What each native host was last told, to report only changes and to tell hosts that
+    /// left the tree they are gone.
+    pub native_hosts: Vec<(NativeHostHandle, NativeBounds)>,
     pub errors: Vec<ViewError>,
     /// A scroll offset changed since scroll containers were last synchronized.
     pub scroll_dirty: bool,

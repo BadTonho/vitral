@@ -27,7 +27,7 @@ pub use canvas::{
     PathBuilder, PathSegment, StrokeStyle, Transform2D,
 };
 pub use gpu::{Image, RenderError, Renderer, WindowSurface};
-pub use scene::{BoxPaint, Primitive, Scene, SceneItem};
+pub use scene::{BoxPaint, NativeArea, Primitive, Scene, SceneItem};
 #[cfg(feature = "software-renderer")]
 pub use software::SoftwareRenderer;
 pub use surface::{GpuFrameContext, GpuPainter, GpuSurface};

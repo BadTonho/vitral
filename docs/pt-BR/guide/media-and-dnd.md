@@ -87,8 +87,8 @@ Use `vitral::render::wgpu` para garantir exatamente a mesma versão de `wgpu` us
 
 Qualquer valor Rust `'static` pode ser arrastado usando `DragPayload::new(valor)`:
 
-- **Origem:** `.on_drag_start(|_| Some(DragStart::new(DragPayload::new(id)).label("Cartão")))` e `.on_drag_end(|end| ...)`. Um limiar de 5 pixels lógicos garante que cliques normais continuem funcionando. Pressionar `Escape` cancela o arraste.
-- **Alvo:** `.on_drag_enter(...)`, `.on_drag_over(|e| DropEffect::Move)`, `.on_drag_leave(...)` e `.on_drop(|e| ...)`. O cursor do mouse reflete automaticamente `Move`, `Copy` ou `NotAllowed`.
+- **Origem:** `.on_drag_start(|_| Some(DragStart::new(DragPayload::new(id)).label("Cartão")))` e `.on_drag_end(|end| ...)`. Um limiar de 5 pixels lógicos garante que cliques normais continuem funcionando. Pressionar `Escape` cancela o arraste. O `DragEndEvent` informa o efeito, se o arraste foi cancelado, onde o ponteiro estava por último e se ele foi solto fora da janela (`outside`), o que permite a uma origem destacar um item para uma janela nova. Windows, macOS e X11 continuam mandando eventos do ponteiro fora da janela enquanto um botão está pressionado, por isso informam isso.
+- **Alvo:** `.on_drag_enter(...)`, `.on_drag_over(|e| DropEffect::Move)`, `.on_drag_leave(...)` e `.on_drop(|e| ...)`. O cursor do mouse reflete automaticamente `Move`, `Copy` ou `NotAllowed`. O `DragEvent` traz a posição do ponteiro na janela e no alvo (`local`), e o tamanho do alvo (`size`), para saber sobre que parte dele o ponteiro está, como os [painéis encaixáveis](docking.md) fazem com suas zonas de encaixe.
 
 ### Soltura de arquivos do sistema operacional
 

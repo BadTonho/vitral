@@ -82,6 +82,42 @@ pub enum Primitive {
 }
 
 impl Primitive {
+    /// The rectangle the primitive draws in, in logical pixels, before clipping. A shadow
+    /// counts the box it belongs to, not its soft edge.
+    pub fn bounds(&self) -> Option<Rect> {
+        match self {
+            Primitive::Box { rect, .. }
+            | Primitive::Shadow { rect, .. }
+            | Primitive::Backdrop { rect, .. }
+            | Primitive::Image { rect, .. }
+            | Primitive::Canvas { rect, .. }
+            | Primitive::Surface { rect, .. } => Some(*rect),
+            #[cfg(feature = "svg")]
+            Primitive::Svg { rect, .. } => Some(*rect),
+            Primitive::Stroke { points, width, .. } => {
+                let (mut left, mut top) = (f32::INFINITY, f32::INFINITY);
+                let (mut right, mut bottom) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
+                for point in points {
+                    left = left.min(point.x);
+                    top = top.min(point.y);
+                    right = right.max(point.x);
+                    bottom = bottom.max(point.y);
+                }
+                let half = width / 2.0;
+                Some(Rect::new(
+                    left - half,
+                    top - half,
+                    right - left + *width,
+                    bottom - top + *width,
+                ))
+            }
+            Primitive::Text { layout, origin, .. } => {
+                let size = layout.size();
+                Some(Rect::new(origin.x, origin.y, size.width, size.height))
+            }
+        }
+    }
+
     fn translate(&mut self, by: Point) {
         match self {
             Primitive::Box { rect, .. }
@@ -107,10 +143,26 @@ pub struct SceneItem {
     pub opacity: f32,
 }
 
+/// Where content drawn outside the scene, such as a native child window, should appear: the
+/// area an element reserved for it and the part of it left visible by clipping, both in
+/// window coordinates. Renderers draw nothing for it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NativeArea {
+    /// Identifies the element that reserved the area.
+    pub id: u64,
+    pub rect: Rect,
+    /// The part of `rect` inside every active clip; empty when none of it shows.
+    pub visible: Rect,
+    /// How many items the scene held when the area was marked: items after it are drawn
+    /// over it.
+    pub order: usize,
+}
+
 /// Primitives in painting order: later items are drawn over earlier ones.
 #[derive(Clone, Debug, Default)]
 pub struct Scene {
     items: Vec<SceneItem>,
+    native: Vec<NativeArea>,
     clips: Vec<Rect>,
     /// The combined opacity and offset of each level pushed.
     opacities: Vec<f32>,
@@ -191,6 +243,33 @@ impl Scene {
             clip: self.clips.last().copied(),
             opacity,
         });
+    }
+
+    /// Records an area of `rect` where content drawn outside the scene appears, such as a
+    /// native child window. Fully transparent levels skip it, like any other item.
+    pub fn mark_native_area(&mut self, id: u64, rect: Rect) {
+        if self.opacity() <= 0.0 {
+            return;
+        }
+        let rect = rect.translated(self.offset());
+        let visible = match self.clips.last() {
+            Some(clip) => {
+                clip.intersect(rect)
+                    .unwrap_or(Rect::new(rect.origin.x, rect.origin.y, 0.0, 0.0))
+            }
+            None => rect,
+        };
+        self.native.push(NativeArea {
+            id,
+            rect,
+            visible,
+            order: self.items.len(),
+        });
+    }
+
+    /// The areas recorded with [`Scene::mark_native_area`], in painting order.
+    pub fn native_areas(&self) -> &[NativeArea] {
+        &self.native
     }
 
     /// Adds a box. Fully transparent boxes without a border are skipped.

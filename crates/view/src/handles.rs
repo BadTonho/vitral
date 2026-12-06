@@ -47,6 +47,75 @@ impl Default for GpuSurfaceHandle {
     }
 }
 
+/// Where a [`native_host`](crate::native_host) element is on screen, in logical pixels of
+/// the window.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct NativeBounds {
+    /// The area the element reserved, inside its padding.
+    pub rect: Rect,
+    /// The part of `rect` not cut off by clipping ancestors, such as a scroll container.
+    /// Content drawn outside the scene should be clipped to it.
+    pub visible: Rect,
+    /// Whether anything is drawn over the area, such as a menu, popover or dialog. Native
+    /// content always shows above the interface, so it should step aside while covered.
+    pub covered: bool,
+}
+
+impl NativeBounds {
+    /// Whether any of the area can be seen: it was painted, is not clipped away entirely and
+    /// nothing covers it.
+    pub fn is_shown(&self) -> bool {
+        !self.covered && self.visible.size.width > 0.0 && self.visible.size.height > 0.0
+    }
+}
+
+/// Connects a [`native_host`](crate::native_host) element to the code that puts native
+/// content, such as a webview or a video player's child window, over it.
+///
+/// Cheap and `Copy`. [`NativeHostHandle::bounds`] is `None` until the element is painted,
+/// and again once it is hidden, faded out or removed from the tree.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NativeHostHandle {
+    pub(crate) id: u64,
+    pub(crate) bounds: Signal<Option<NativeBounds>>,
+}
+
+impl NativeHostHandle {
+    pub fn new() -> Self {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        Self {
+            id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            bounds: signal(None),
+        }
+    }
+
+    /// A number that identifies the host for as long as the program runs.
+    pub fn id(self) -> u64 {
+        self.id
+    }
+
+    /// Where the element is and what of it shows; reading it in an effect follows changes.
+    pub fn bounds(self) -> Option<NativeBounds> {
+        self.bounds.get()
+    }
+
+    /// Like [`NativeHostHandle::bounds`], without following changes.
+    pub fn bounds_untracked(self) -> Option<NativeBounds> {
+        self.bounds.get_untracked()
+    }
+
+    /// The signal behind [`NativeHostHandle::bounds`].
+    pub fn bounds_signal(self) -> Signal<Option<NativeBounds>> {
+        self.bounds
+    }
+}
+
+impl Default for NativeHostHandle {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Keyboard focus of one element: attach it with [`Element::focus`](crate::Element::focus),
 /// then read or change the focus from anywhere.
 ///
