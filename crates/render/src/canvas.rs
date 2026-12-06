@@ -740,6 +740,7 @@ fn to_skia_paint(paint: &Paint) -> Option<tiny_skia::Paint<'static>> {
             let pt = tiny_skia::Point::from_xy(center.x, center.y);
             let shader = tiny_skia::RadialGradient::new(
                 pt,
+                0.0,
                 pt,
                 radius.max(0.001),
                 to_skia_stops(stops),
@@ -796,6 +797,43 @@ mod tests {
         // Right side of circle outside clip is transparent.
         let right = (10 * 20 + 14) * 4;
         assert_eq!(&pixels[right..right + 4], &[0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn radial_gradients_go_from_the_center_to_the_radius() {
+        let mut painter = Painter::new();
+        painter.fill_rect(
+            Rect::new(0.0, 0.0, 40.0, 40.0),
+            Paint::RadialGradient {
+                center: Point::new(20.0, 20.0),
+                radius: 16.0,
+                stops: vec![
+                    ColorStop::new(0.0, Color::rgba(1.0, 0.0, 0.0, 1.0)),
+                    ColorStop::new(1.0, Color::rgba(0.0, 0.0, 1.0, 1.0)),
+                ],
+            },
+        );
+        let pixels = painter
+            .finish()
+            .rasterize_premultiplied(40, 40, 1.0)
+            .expect("rasterize");
+        let at = |x: usize, y: usize| {
+            let index = (y * 40 + x) * 4;
+            [
+                pixels[index],
+                pixels[index + 1],
+                pixels[index + 2],
+                pixels[index + 3],
+            ]
+        };
+        let center = at(20, 20);
+        assert!(center[0] > 230 && center[2] < 25, "{center:?}");
+        // Halfway out, both colors mix; past the radius, the last color pads.
+        let halfway = at(28, 20);
+        assert!((90..170).contains(&halfway[0]), "{halfway:?}");
+        assert!((90..170).contains(&halfway[2]), "{halfway:?}");
+        let corner = at(1, 1);
+        assert_eq!(corner, [0, 0, 255, 255]);
     }
 
     #[test]
