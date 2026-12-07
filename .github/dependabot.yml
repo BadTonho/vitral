@@ -5,7 +5,19 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+  # One pull request a week with every crate update that is allowed.
   - package-ecosystem: cargo
     directory: /
     schedule:
       interval: weekly
+    groups:
+      cargo:
+        patterns: ["*"]
+    ignore:
+      # zbus 6 removed the blocking API that the Linux backends of the platform, tray and
+      # notifications use. Remove this once they move to the async API.
+      - dependency-name: zbus
+        update-types: ["version-update:semver-major"]
