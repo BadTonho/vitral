@@ -5,11 +5,11 @@ use crate::{
     button::{ButtonParts, Emphasis},
     look::Skin,
 };
-use vitral_core::{Border, Color, Corners, Edges};
+use vitral_core::{Border, Color, Corners, Edges, Shadow};
 use vitral_layout::{Align, Length};
 use vitral_reactive::memo;
 use vitral_text::TextStyle;
-use vitral_theme::{StateStyle, Theme, readable_on};
+use vitral_theme::{StateStyle, Theme, Variant, readable_on};
 use vitral_view::{CursorIcon, Element, row, use_theme};
 
 /// How a button appears in each state.
@@ -18,6 +18,7 @@ pub struct ButtonStyle {
     pub background: StateStyle<Color>,
     pub text: StateStyle<Color>,
     pub border: StateStyle<Color>,
+    pub shadow: StateStyle<Option<Shadow>>,
     pub border_width: f32,
     pub radius: f32,
     pub padding: Edges,
@@ -49,6 +50,15 @@ impl ButtonStyle {
         } else {
             (colors.disabled_surface, colors.disabled_border)
         };
+        let shadow = match (theme.variant, emphasis) {
+            (Variant::Balanced | Variant::Glass, Emphasis::Normal | Emphasis::Primary)
+                if !theme.mode.is_high_contrast() =>
+            {
+                let subtle = theme.elevation.shadow(1);
+                StateStyle::new(subtle).pressed(None).disabled(None)
+            }
+            _ => StateStyle::new(None),
+        };
         ButtonStyle {
             background: StateStyle::new(fill)
                 .hovered(shade(HOVER_MIX))
@@ -56,6 +66,7 @@ impl ButtonStyle {
                 .disabled(disabled_fill),
             text: StateStyle::new(text).disabled(colors.disabled_text),
             border: StateStyle::new(border).disabled(disabled_border),
+            shadow,
             border_width: theme.shape.border_width,
             radius: theme.shape.radii.medium,
             padding: Edges::symmetric(theme.spacing.step(1), theme.spacing.step(3)),
@@ -98,6 +109,7 @@ fn draw(parts: ButtonParts, style: impl Fn(&Theme, Emphasis) -> ButtonStyle + 's
         .border(move || {
             style.with(|style| Border::new(style.border_width, *style.border.resolve(state.get())))
         })
+        .shadow(move || style.with(|style| *style.shadow.resolve(state.get())))
         .corner_radius(move || Corners::all(style.with(|style| style.radius)))
         .cursor(move || {
             if state.is_disabled() {

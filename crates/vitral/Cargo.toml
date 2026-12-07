@@ -47,6 +47,16 @@ syntect = ["code-view", "vitral-code-view?/syntect"]
 dock = ["dep:vitral-dock"]
 # Saving and restoring dock layouts with serde.
 serde = ["vitral-dock?/serde"]
+# Windows 11 Fluent 2 system theme and look.
+theme-fluent = ["dep:vitral-theme-fluent"]
+# macOS HIG system theme and look.
+theme-macos = ["dep:vitral-theme-macos"]
+# GNOME Adwaita system theme and look.
+theme-adwaita = ["dep:vitral-theme-adwaita"]
+# KDE Plasma Breeze system theme and look.
+theme-breeze = ["dep:vitral-theme-breeze"]
+# All four system themes and looks.
+system-themes = ["theme-fluent", "theme-macos", "theme-adwaita", "theme-breeze"]
 
 [dependencies]
 vitral-core.workspace = true
@@ -64,6 +74,10 @@ vitral-color-picker = { workspace = true, optional = true }
 vitral-date-picker = { workspace = true, optional = true }
 vitral-dock = { workspace = true, optional = true }
 vitral-notify = { workspace = true, optional = true }
+vitral-theme-adwaita = { workspace = true, optional = true }
+vitral-theme-breeze = { workspace = true, optional = true }
+vitral-theme-fluent = { workspace = true, optional = true }
+vitral-theme-macos = { workspace = true, optional = true }
 vitral-tray = { workspace = true, optional = true }
 vitral-webview = { workspace = true, optional = true }
 
@@ -90,3 +104,7 @@ required-features = ["date-picker", "color-picker"]
 [[example]]
 name = "source_browser"
 required-features = ["code-view", "dock"]
+
+[[example]]
+name = "system_themes"
+required-features = ["system-themes"]

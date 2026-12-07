@@ -16,6 +16,7 @@
 //! }));
 //! ```
 
+mod advanced;
 mod button;
 mod field;
 mod image;
@@ -25,13 +26,17 @@ mod select;
 mod style;
 mod toggle;
 
+pub use advanced::{
+    ItemStyle, SplitterStyle, TabStyle, grid_cell, grid_cell_with, splitter, splitter_with, tab,
+    tab_with, tree_item, tree_item_with,
+};
 pub use button::{ButtonStyle, button, button_with};
 pub use field::{FieldStyle, number_field, number_field_with, text_field, text_field_with};
 pub use image::image;
 pub use layer::{
     DialogStyle, MenuStyle, PanelStyle, ToastStyle, dialog, dialog_with, layer_motion, menu,
-    menu_item, menu_item_with, menu_separator, menu_with, popover, popover_with, scrim, toast,
-    toast_stack, toast_with,
+    menu_item, menu_item_with, menu_separator, menu_separator_with, menu_with, popover,
+    popover_with, scrim, toast, toast_stack, toast_stack_with, toast_with,
 };
 pub use range::{ProgressStyle, SliderStyle, progress_bar, progress_bar_with, slider, slider_with};
 pub use select::{

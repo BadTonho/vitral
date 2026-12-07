@@ -40,7 +40,7 @@ Some parts ask the skin to tag elements: a slider's skin attaches `parts.track` 
 
 ## Adjusting Vitral's look
 
-With the `vitral-look` feature, each skin comes from a plain style value built from the theme, such as `ButtonStyle`, `ToggleStyle`, `SliderStyle`, `ProgressStyle`, `FieldStyle`, `SelectStyle`, `PanelStyle`, `MenuStyle`, `DialogStyle` or `ToastStyle`, in `vitral::widgets::vitral_look`. Change the fields you want and use the matching constructor:
+With the `vitral-look` feature, each skin comes from a plain style value built from the theme, such as `ButtonStyle`, `ToggleStyle`, `SliderStyle`, `ProgressStyle`, `FieldStyle`, `SelectStyle`, `PanelStyle`, `MenuStyle`, `DialogStyle`, `ToastStyle`, `ItemStyle`, `TabStyle` or `SplitterStyle`, in `vitral::widgets::vitral_look`. Change the fields you want (including optional properties like `ButtonStyle::shadow`, `FieldStyle::focus_bottom_bar`, `MenuStyle::highlight_text` or `TabStyle::indicator`) and use the matching constructor (`*_with`, including `menu_separator_with`, `toast_stack_with`, `grid_cell_with`, `tree_item_with`, `tab_with` and `splitter_with`):
 
 ```rust
 let rounder = Look::vitral().with_button(vitral_look::button_with(|theme, emphasis| {

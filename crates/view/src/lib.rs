@@ -86,7 +86,7 @@ pub use shortcut::{
     IntoShortcut, Keystroke, LabelPart, Modifier, ParseShortcutError, Platform, Shortcut,
     ShortcutKey,
 };
-pub use theming::{ThemeChoice, use_system_preferences, use_theme, use_theme_choice};
+pub use theming::{ThemeChoice, ThemeSource, use_system_preferences, use_theme, use_theme_choice};
 pub use tree::{ElementId, InspectionNode, TextInfo, TreeOptions, ViewError, ViewTree};
 pub use virtual_list::{ItemHeight, VirtualList, virtual_list};
 pub use vitral_animation::{Curve, Easing, Interpolate, Spring, Transition};

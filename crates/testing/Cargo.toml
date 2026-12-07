@@ -25,4 +25,5 @@ vitral = { path = "../vitral", features = [
     "color-picker",
     "code-view",
     "dock",
+    "system-themes",
 ] }

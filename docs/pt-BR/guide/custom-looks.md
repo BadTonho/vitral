@@ -40,7 +40,7 @@ Algumas partes pedem que o skin marque elementos: o skin de um slider liga `part
 
 ## Ajustando o visual do Vitral
 
-Com a feature `vitral-look`, cada skin vem de uma struct de estilo simples montada a partir do tema, como `ButtonStyle`, `ToggleStyle`, `SliderStyle`, `ProgressStyle`, `FieldStyle` ou `SelectStyle`, `PanelStyle`, `MenuStyle`, `DialogStyle`, `ToastStyle`, em `vitral::widgets::vitral_look`. Mude os campos que quiser e use o construtor correspondente:
+Com a feature `vitral-look`, cada skin vem de uma struct de estilo simples montada a partir do tema, como `ButtonStyle`, `ToggleStyle`, `SliderStyle`, `ProgressStyle`, `FieldStyle`, `SelectStyle`, `PanelStyle`, `MenuStyle`, `DialogStyle`, `ToastStyle`, `ItemStyle`, `TabStyle` ou `SplitterStyle`, em `vitral::widgets::vitral_look`. Mude os campos que quiser (incluindo opções como `ButtonStyle::shadow`, `FieldStyle::focus_bottom_bar`, `MenuStyle::highlight_text` ou `TabStyle::indicator`) e use o construtor correspondente (`*_with`, incluindo `menu_separator_with`, `toast_stack_with`, `grid_cell_with`, `tree_item_with`, `tab_with` e `splitter_with`):
 
 ```rust
 let mais_redondo = Look::vitral().with_button(vitral_look::button_with(|theme, emphasis| {

@@ -73,6 +73,18 @@ pub use vitral_render as render;
 pub use vitral_text as text_system;
 /// Theme tokens, Vitral's own theme and the system preferences.
 pub use vitral_theme as theme;
+/// GNOME Adwaita theme and look.
+#[cfg(feature = "theme-adwaita")]
+pub use vitral_theme_adwaita as theme_adwaita;
+/// KDE Plasma Breeze theme and look.
+#[cfg(feature = "theme-breeze")]
+pub use vitral_theme_breeze as theme_breeze;
+/// Windows 11 Fluent 2 theme and look.
+#[cfg(feature = "theme-fluent")]
+pub use vitral_theme_fluent as theme_fluent;
+/// macOS HIG theme and look.
+#[cfg(feature = "theme-macos")]
+pub use vitral_theme_macos as theme_macos;
 /// An icon with a menu in the system tray.
 #[cfg(feature = "tray")]
 pub use vitral_tray as tray;
@@ -87,8 +99,80 @@ pub use vitral_widgets as widgets;
 /// The result of running an application.
 pub type Result<T = (), E = Error> = std::result::Result<T, E>;
 
+#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+fn is_kde_desktop(xdg_current_desktop: Option<&str>) -> bool {
+    xdg_current_desktop.is_some_and(|desktop| {
+        desktop
+            .split(':')
+            .any(|entry| entry.trim().eq_ignore_ascii_case("KDE"))
+    })
+}
+
+/// The reactive [`ThemeChoice`](vitral_view::ThemeChoice) that matches the current
+/// operating system when the matching `theme-*` feature is enabled, falling back to
+/// Vitral's balanced default theme otherwise.
+pub fn system_theme_choice() -> vitral_view::ThemeChoice {
+    #[cfg(all(target_os = "windows", feature = "theme-fluent"))]
+    {
+        return vitral_theme_fluent::theme_choice();
+    }
+    #[cfg(all(target_os = "macos", feature = "theme-macos"))]
+    {
+        return vitral_theme_macos::theme_choice();
+    }
+    #[cfg(all(
+        not(any(target_os = "windows", target_os = "macos")),
+        any(feature = "theme-breeze", feature = "theme-adwaita")
+    ))]
+    {
+        let desktop = std::env::var("XDG_CURRENT_DESKTOP").ok();
+        if is_kde_desktop(desktop.as_deref()) {
+            #[cfg(feature = "theme-breeze")]
+            return vitral_theme_breeze::theme_choice();
+        }
+        #[cfg(feature = "theme-adwaita")]
+        return vitral_theme_adwaita::theme_choice();
+        #[cfg(all(not(feature = "theme-adwaita"), feature = "theme-breeze"))]
+        return vitral_theme_breeze::theme_choice();
+    }
+    #[allow(unreachable_code)]
+    vitral_view::ThemeChoice::default()
+}
+
+/// The [`Look`](vitral_widgets::Look) that matches the current operating system when the
+/// matching `theme-*` feature is enabled, falling back to [`Look::default`](vitral_widgets::Look::default)
+/// otherwise.
+pub fn system_look() -> vitral_widgets::Look {
+    #[cfg(all(target_os = "windows", feature = "theme-fluent"))]
+    {
+        return vitral_theme_fluent::look();
+    }
+    #[cfg(all(target_os = "macos", feature = "theme-macos"))]
+    {
+        return vitral_theme_macos::look();
+    }
+    #[cfg(all(
+        not(any(target_os = "windows", target_os = "macos")),
+        any(feature = "theme-breeze", feature = "theme-adwaita")
+    ))]
+    {
+        let desktop = std::env::var("XDG_CURRENT_DESKTOP").ok();
+        if is_kde_desktop(desktop.as_deref()) {
+            #[cfg(feature = "theme-breeze")]
+            return vitral_theme_breeze::look();
+        }
+        #[cfg(feature = "theme-adwaita")]
+        return vitral_theme_adwaita::look();
+        #[cfg(all(not(feature = "theme-adwaita"), feature = "theme-breeze"))]
+        return vitral_theme_breeze::look();
+    }
+    #[allow(unreachable_code)]
+    vitral_widgets::Look::default()
+}
+
 /// What most applications need: `use vitral::prelude::*;`.
 pub mod prelude {
+    pub use crate::{system_look, system_theme_choice};
     pub use vitral_core::{
         Bitmap, Border, Color, Corners, Edges, ImageFilter, Outline, Point, Rect, Shadow, Size,
     };
@@ -126,4 +210,18 @@ pub mod prelude {
     };
     #[cfg(feature = "svg")]
     pub use vitral_widgets::{SvgImage, svg_image};
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_kde_desktop;
+
+    #[test]
+    fn kde_desktop_detection_handles_colon_lists_and_casing() {
+        assert!(is_kde_desktop(Some("KDE")));
+        assert!(is_kde_desktop(Some("ubuntu:kde")));
+        assert!(!is_kde_desktop(Some("GNOME")));
+        assert!(!is_kde_desktop(Some("ubuntu:GNOME")));
+        assert!(!is_kde_desktop(None));
+    }
 }

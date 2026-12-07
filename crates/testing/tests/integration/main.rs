@@ -18,6 +18,7 @@ mod select;
 mod semantics;
 mod slider_progress;
 mod stage5_media;
+mod system_themes;
 mod theming;
 mod toggles;
 mod windows;

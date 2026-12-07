@@ -1,0 +1,19 @@
+[package]
+name = "vitral-theme-breeze"
+description = "KDE Plasma Breeze theme and look for the Vitral UI framework."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+vitral-core.workspace = true
+vitral-layout.workspace = true
+vitral-reactive.workspace = true
+vitral-text.workspace = true
+vitral-theme.workspace = true
+vitral-view.workspace = true
+vitral-widgets = { path = "../widgets", version = "0.0.6", features = ["vitral-look"] }

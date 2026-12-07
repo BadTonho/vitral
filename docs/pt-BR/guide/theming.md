@@ -12,6 +12,7 @@ App::new()
 ```
 
 - `ThemeChoice::FollowSystem(variante)` (o padrão, com `Variant::Balanced`) usa o tema do próprio Vitral nessa variante, seguindo o modo claro ou escuro do sistema, o alto contraste, a cor de destaque, a fonte da interface, o tamanho do texto e o movimento reduzido.
+- `ThemeChoice::follow_with(id, builder)` resolve um tema próprio ou [tema do sistema](system-themes.md) reativamente a partir de `SystemPreferences`.
 - `ThemeChoice::fixed(tema)` usa exatamente `tema`.
 
 As views podem trocar em tempo de execução, por exemplo numa tela de configurações:
@@ -61,7 +62,7 @@ column(content)
 
 ## O tema do próprio Vitral
 
-`Theme::vitral(variante, modo)` o monta diretamente, e `Theme::from_preferences(variante, &preferencias)` segue as preferências dadas.
+`Theme::vitral(variante, modo)` o monta diretamente, e `Theme::from_preferences(variante, &preferencias)` segue as preferências dadas. Famílias externas de tema podem aplicar `preferencias` a qualquer `Theme` base com `Theme::with_preferences(&preferencias)`; veja [temas do sistema](system-themes.md).
 
 - **Variantes:** `Neutral` (opaco em tudo), `Balanced` (translúcido só nas camadas flutuantes e sobreposições) e `Glass` (camadas translúcidas em toda parte, com texto secundário mais forte). O desfoque mostra o que a própria janela desenha atrás de uma superfície; o fundo da janela continua opaco. O alto contraste, e a opção do sistema que reduz a transparência, deixam todos os materiais opacos.
 - O texto e o texto secundário atingem pelo menos 4,5:1 sobre qualquer material translúcido, com qualquer coisa atrás.

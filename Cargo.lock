@@ -4348,6 +4348,10 @@ dependencies = [
  "vitral-render",
  "vitral-text",
  "vitral-theme",
+ "vitral-theme-adwaita",
+ "vitral-theme-breeze",
+ "vitral-theme-fluent",
+ "vitral-theme-macos",
  "vitral-tray",
  "vitral-view",
  "vitral-webview",
@@ -4551,6 +4555,58 @@ version = "0.0.6"
 dependencies = [
  "vitral-core",
  "vitral-text",
+]
+
+[[package]]
+name = "vitral-theme-adwaita"
+version = "0.0.6"
+dependencies = [
+ "vitral-core",
+ "vitral-layout",
+ "vitral-reactive",
+ "vitral-text",
+ "vitral-theme",
+ "vitral-view",
+ "vitral-widgets",
+]
+
+[[package]]
+name = "vitral-theme-breeze"
+version = "0.0.6"
+dependencies = [
+ "vitral-core",
+ "vitral-layout",
+ "vitral-reactive",
+ "vitral-text",
+ "vitral-theme",
+ "vitral-view",
+ "vitral-widgets",
+]
+
+[[package]]
+name = "vitral-theme-fluent"
+version = "0.0.6"
+dependencies = [
+ "vitral-core",
+ "vitral-layout",
+ "vitral-reactive",
+ "vitral-text",
+ "vitral-theme",
+ "vitral-view",
+ "vitral-widgets",
+]
+
+[[package]]
+name = "vitral-theme-macos"
+version = "0.0.6"
+dependencies = [
+ "vitral-core",
+ "vitral-layout",
+ "vitral-reactive",
+ "vitral-text",
+ "vitral-theme",
+ "vitral-view",
+ "vitral-widgets",
 ]
 
 [[package]]

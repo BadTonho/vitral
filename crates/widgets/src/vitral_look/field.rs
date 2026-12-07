@@ -7,7 +7,7 @@ use vitral_layout::{Align, Length};
 use vitral_reactive::{Memo, memo};
 use vitral_text::TextStyle;
 use vitral_theme::{StateStyle, Theme};
-use vitral_view::{CursorIcon, Element, column, container, row, stroke, use_theme};
+use vitral_view::{CursorIcon, Element, column, container, empty, row, stroke, use_theme};
 
 /// How a text or number field appears in each state.
 #[derive(Clone, Debug, PartialEq)]
@@ -17,6 +17,9 @@ pub struct FieldStyle {
     pub border: StateStyle<Color>,
     /// The border while the value is invalid.
     pub invalid_border: Color,
+    /// Optional bottom accent bar drawn while focused (or invalid), used by styles such as
+    /// Fluent.
+    pub focus_bottom_bar: Option<Color>,
     pub border_width: f32,
     /// The width of the border while the field has focus or is invalid.
     pub strong_border_width: f32,
@@ -43,6 +46,7 @@ impl FieldStyle {
                 .focused(colors.focus_ring)
                 .disabled(colors.disabled_border),
             invalid_border: colors.danger,
+            focus_bottom_bar: None,
             border_width: theme.shape.border_width,
             strong_border_width: theme.shape.strong_border_width.max(2.0),
             radius: theme.shape.radii.medium,
@@ -92,11 +96,10 @@ fn frame(parts: TextFieldParts, style: Style) -> Element {
     } else {
         Align::Center
     };
-    row(children)
+    let content = row(children)
         .align_items(align)
         .gap(move || style.with(|style| style.gap))
         .padding(move || style.with(|style| style.padding))
-        .min_width(move || Length::Px(style.with(|style| style.min_width)))
         .min_height(move || {
             Length::Px(style.with(|style| {
                 if multiline {
@@ -105,7 +108,44 @@ fn frame(parts: TextFieldParts, style: Style) -> Element {
                     style.min_height
                 }
             }))
+        });
+    let bottom_bar = empty()
+        .height(move || {
+            Length::Px(style.with(|style| {
+                if style.focus_bottom_bar.is_some() && !state.is_disabled() {
+                    if focused.get() || invalid.get() {
+                        2.0
+                    } else {
+                        1.0
+                    }
+                } else {
+                    0.0
+                }
+            }))
         })
+        .background(move || {
+            let is_focused = focused.get();
+            let is_invalid = invalid.get();
+            let is_disabled = state.is_disabled();
+            style.with(|style| {
+                if is_disabled {
+                    Color::TRANSPARENT
+                } else if let Some(accent) = style.focus_bottom_bar {
+                    if is_invalid {
+                        style.invalid_border
+                    } else if is_focused {
+                        accent
+                    } else {
+                        style.border.normal
+                    }
+                } else {
+                    Color::TRANSPARENT
+                }
+            })
+        });
+    column((content, bottom_bar))
+        .clip()
+        .min_width(move || Length::Px(style.with(|style| style.min_width)))
         .text_style(move || style.with(|style| style.text_style.clone()))
         .color(move || style.with(|style| *style.text.resolve(state.get())))
         .background(move || style.with(|style| *style.background.resolve(state.get())))
@@ -121,7 +161,14 @@ fn frame(parts: TextFieldParts, style: Style) -> Element {
                 if current.disabled {
                     Border::new(style.border_width, *style.border.resolve(current))
                 } else if invalid {
-                    Border::new(style.strong_border_width, style.invalid_border)
+                    let width = if style.focus_bottom_bar.is_some() {
+                        style.border_width
+                    } else {
+                        style.strong_border_width
+                    };
+                    Border::new(width, style.invalid_border)
+                } else if style.focus_bottom_bar.is_some() {
+                    Border::new(style.border_width, style.border.normal)
                 } else {
                     let width = if focused {
                         style.strong_border_width

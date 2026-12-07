@@ -12,6 +12,7 @@ App::new()
 ```
 
 - `ThemeChoice::FollowSystem(variant)` (the default, with `Variant::Balanced`) uses Vitral's own theme in that variant, following the system's light or dark mode, high contrast, accent color, interface font, text size and reduced motion.
+- `ThemeChoice::follow_with(id, builder)` resolves a custom or [system theme](system-themes.md) reactively from `SystemPreferences`.
 - `ThemeChoice::fixed(theme)` uses exactly `theme`.
 
 Views can switch at run time, for example from a settings screen:
@@ -61,7 +62,7 @@ column(content)
 
 ## Vitral's own theme
 
-`Theme::vitral(variant, mode)` builds it directly, and `Theme::from_preferences(variant, &preferences)` follows the given preferences.
+`Theme::vitral(variant, mode)` builds it directly, and `Theme::from_preferences(variant, &preferences)` follows the given preferences. External theme families can apply `preferences` to any base `Theme` with `Theme::with_preferences(&preferences)`; see [system themes](system-themes.md).
 
 - **Variants:** `Neutral` (opaque everywhere), `Balanced` (translucent only on floating layers and overlays) and `Glass` (translucent layers throughout, with stronger secondary text). The blur shows what the window itself draws behind a surface; the window's own background stays opaque. High contrast, and the system setting that reduces transparency, make every material opaque.
 - Text and secondary text reach at least 4.5:1 on every translucent material, over anything behind it.

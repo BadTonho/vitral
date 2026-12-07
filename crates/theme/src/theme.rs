@@ -118,24 +118,30 @@ impl Theme {
     /// dark, high contrast, accent color, interface font, text size and reduced motion.
     pub fn from_preferences(variant: Variant, preferences: &SystemPreferences) -> Self {
         let preferences = preferences.clone().sanitized();
-        let mut theme = Theme::vitral(variant, Mode::from_preferences(&preferences));
+        Theme::vitral(variant, Mode::from_preferences(&preferences)).with_preferences(&preferences)
+    }
+
+    /// Applies the user's system preferences (accent color, interface font, text size,
+    /// reduced motion and reduced transparency) to this theme.
+    pub fn with_preferences(mut self, preferences: &SystemPreferences) -> Self {
+        let preferences = preferences.clone().sanitized();
         // High contrast keeps its own accent: a system accent could weaken it.
         if let Some(accent) = preferences.accent
-            && !theme.mode.is_high_contrast()
+            && !self.mode.is_high_contrast()
         {
-            theme = theme.with_accent(accent);
+            self = self.with_accent(accent);
         }
         if let Some(family) = preferences.font_family {
-            theme.typography = theme.typography.with_family(FontFamily::Named(family));
+            self.typography = self.typography.with_family(FontFamily::Named(family));
         }
-        theme.typography = theme.typography.scaled(preferences.text_scale);
+        self.typography = self.typography.scaled(preferences.text_scale);
         if preferences.reduce_motion {
-            theme.motion = theme.motion.reduced();
+            self.motion = self.motion.reduced();
         }
         if preferences.reduce_transparency {
-            theme.materials = theme.materials.opaque();
+            self.materials = self.materials.opaque();
         }
-        theme
+        self
     }
 
     /// The same theme with another accent color. The accent is adjusted, if needed, so it

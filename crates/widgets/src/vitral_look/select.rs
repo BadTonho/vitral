@@ -1,6 +1,6 @@
 //! Vitral's selects.
 
-use super::style::{HOVER_MIX, PRESSED_MIX, control_height, focus_ring, mix};
+use super::style::{HOVER_MIX, PRESSED_MIX, control_height, focus_ring, mix, panel_border};
 use crate::{
     look::Skin,
     select::{SelectListParts, SelectOptionParts, SelectParts},
@@ -35,6 +35,8 @@ pub struct SelectStyle {
     pub option_background: Color,
     /// The background of the option under the pointer or with focus.
     pub option_highlight: Color,
+    /// Optional text and mark color override while an option is highlighted.
+    pub highlight_text: Option<Color>,
     pub option_selected: Color,
     pub option_radius: f32,
     pub option_padding: Edges,
@@ -64,7 +66,7 @@ impl SelectStyle {
             min_width: 160.0,
             gap: step(2),
             list_material: list,
-            list_border: colors.border,
+            list_border: panel_border(theme),
             list_radius: theme.shape.radii.large.min(10.0),
             list_padding: Edges::all(step(1)),
             list_shadow: theme.elevation.shadow(3),
@@ -72,6 +74,7 @@ impl SelectStyle {
             option_background: Color::TRANSPARENT,
             // Over the list, whatever shows through it.
             option_highlight: colors.text.with_alpha(HOVER_MIX),
+            highlight_text: None,
             option_selected: colors.accent.with_alpha(0.14),
             option_radius: theme.shape.radii.small,
             option_padding: Edges::symmetric(step(1), step(2)),
@@ -167,6 +170,10 @@ fn draw_option(parts: SelectOptionParts, style: Style) -> Element {
         state,
         selected,
     } = parts;
+    let highlighted = move || {
+        let current = state.get();
+        !current.disabled && (current.hovered || current.focused)
+    };
     let mark = stroke([
         Point::new(0.14, 0.52),
         Point::new(0.4, 0.76),
@@ -175,7 +182,16 @@ fn draw_option(parts: SelectOptionParts, style: Style) -> Element {
     .size(Length::Px(12.0), Length::Px(12.0))
     .shrink(0.0)
     .stroke_width(move || if selected.get() { 2.0 } else { 0.0 })
-    .color(move || style.with(|style| style.mark));
+    .color(move || {
+        let active = highlighted();
+        style.with(|style| {
+            if active && let Some(fg) = style.highlight_text {
+                fg
+            } else {
+                style.mark
+            }
+        })
+    });
     let element = row((container(content).grow(1.0), mark))
         .align_items(Align::Center)
         .shrink(0.0)
@@ -183,12 +199,21 @@ fn draw_option(parts: SelectOptionParts, style: Style) -> Element {
         .padding(move || style.with(|style| style.option_padding))
         .min_height(move || Length::Px(style.with(|style| style.min_height)))
         .corner_radius(move || Corners::all(style.with(|style| style.option_radius)))
-        .color(move || style.with(|style| *style.text.resolve(state.get())))
+        .color(move || {
+            let active = highlighted();
+            style.with(|style| {
+                if active && let Some(fg) = style.highlight_text {
+                    fg
+                } else {
+                    *style.text.resolve(state.get())
+                }
+            })
+        })
         .background(move || {
-            let current = state.get();
+            let active = highlighted();
             let selected = selected.get();
             style.with(|style| {
-                if !current.disabled && (current.hovered || current.focused) {
+                if active {
                     style.option_highlight
                 } else if selected {
                     style.option_selected

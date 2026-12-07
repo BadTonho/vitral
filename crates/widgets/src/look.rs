@@ -111,13 +111,13 @@ macro_rules! looks {
 
 looks! {
     grid_cell: AdvancedItemParts = |parts: AdvancedItemParts| parts.content,
-        crate::advanced::themed, with_grid_cell;
+        crate::vitral_look::grid_cell, with_grid_cell;
     tree_item: AdvancedItemParts = |parts: AdvancedItemParts| parts.content,
-        crate::advanced::themed, with_tree_item;
+        crate::vitral_look::tree_item, with_tree_item;
     tab: AdvancedItemParts = |parts: AdvancedItemParts| parts.content,
-        crate::advanced::themed, with_tab;
+        crate::vitral_look::tab, with_tab;
     splitter: AdvancedItemParts = |parts: AdvancedItemParts| parts.content,
-        crate::advanced::themed_splitter, with_splitter;
+        crate::vitral_look::splitter, with_splitter;
     button: ButtonParts = |parts: ButtonParts| row(parts.content),
         crate::vitral_look::button, with_button;
     checkbox: CheckboxParts = |parts: CheckboxParts| row(parts.content),

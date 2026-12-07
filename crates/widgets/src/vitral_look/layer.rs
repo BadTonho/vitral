@@ -1,6 +1,6 @@
 //! Vitral's layers that float over the interface: popovers, menus, dialogs and toasts.
 
-use super::style::{HOVER_MIX, control_height};
+use super::style::{HOVER_MIX, control_height, panel_border};
 use crate::{
     dialog::DialogParts,
     look::Skin,
@@ -50,7 +50,7 @@ impl PanelStyle {
         PanelStyle {
             material: theme.materials.get(Layer::Floating),
             text: theme.colors.text,
-            border: theme.colors.border,
+            border: panel_border(theme),
             border_width: theme.shape.border_width,
             radius: theme.shape.radii.large.min(10.0),
             padding: Edges::all(theme.spacing.step(3)),
@@ -114,6 +114,8 @@ pub struct MenuStyle {
     pub item_radius: f32,
     /// The background of the item under the pointer or with focus.
     pub highlight: Color,
+    /// Optional text and mark color override while an item is highlighted.
+    pub highlight_text: Option<Color>,
     pub shortcut: Color,
     pub disabled_text: Color,
     pub mark: Color,
@@ -132,6 +134,7 @@ impl MenuStyle {
         MenuStyle {
             // Over the panel, whatever shows through it.
             highlight: theme.colors.text.with_alpha(HOVER_MIX),
+            highlight_text: None,
             panel,
             min_width: 180.0,
             item_height: control_height(theme),
@@ -185,6 +188,10 @@ fn draw_item(parts: MenuItemParts, style: Memo<MenuStyle>) -> Element {
             Point::new(0.86, 0.26),
         ],
     };
+    let highlighted = move || {
+        let current = state.get();
+        !current.disabled && (current.hovered || current.focused || open.get())
+    };
     // Room for a mark on every item, so labels line up.
     let leading = stroke(points)
         .size(Length::Px(12.0), Length::Px(12.0))
@@ -194,7 +201,16 @@ fn draw_item(parts: MenuItemParts, style: Memo<MenuStyle>) -> Element {
             (true, MenuItemMark::Radio) => 6.0,
             (true, _) => 2.0,
         })
-        .color(move || style.with(|style| style.mark));
+        .color(move || {
+            let active = highlighted();
+            style.with(|style| {
+                if active && let Some(fg) = style.highlight_text {
+                    fg
+                } else {
+                    style.mark
+                }
+            })
+        });
     let trailing = match (shortcut, mark) {
         (_, MenuItemMark::Submenu) => stroke([
             Point::new(0.3, 0.15),
@@ -205,9 +221,12 @@ fn draw_item(parts: MenuItemParts, style: Memo<MenuStyle>) -> Element {
         .shrink(0.0)
         .stroke_width(1.5),
         (Some(shortcut), _) => container(shortcut).shrink(0.0).color(move || {
+            let active = highlighted();
             style.with(|style| {
                 if state.is_disabled() {
                     style.disabled_text
+                } else if active && let Some(fg) = style.highlight_text {
+                    fg
                 } else {
                     style.shortcut
                 }
@@ -224,19 +243,21 @@ fn draw_item(parts: MenuItemParts, style: Memo<MenuStyle>) -> Element {
         .corner_radius(move || Corners::all(style.with(|style| style.item_radius)))
         .color(move || {
             let disabled = state.is_disabled();
+            let active = highlighted();
             style.with(|style| {
                 if disabled {
                     style.disabled_text
+                } else if active && let Some(fg) = style.highlight_text {
+                    fg
                 } else {
                     style.panel.text
                 }
             })
         })
         .background(move || {
-            let current = state.get();
-            let open = open.get();
+            let active = highlighted();
             style.with(|style| {
-                if !current.disabled && (current.hovered || current.focused || open) {
+                if active {
                     style.highlight
                 } else {
                     Color::TRANSPARENT
@@ -270,9 +291,7 @@ pub fn menu_item_with(
     move |parts| draw_item(parts, style_memo(style.clone()))
 }
 
-/// Vitral's menu separator.
-pub fn menu_separator(_: MenuSeparatorParts) -> Element {
-    let style = style_memo(MenuStyle::from_theme);
+fn draw_separator(style: Memo<MenuStyle>) -> Element {
     column(
         container(())
             .height(1.0)
@@ -280,6 +299,18 @@ pub fn menu_separator(_: MenuSeparatorParts) -> Element {
     )
     .shrink(0.0)
     .padding(Edges::symmetric(4.0, 6.0))
+}
+
+/// Vitral's menu separator.
+pub fn menu_separator(_: MenuSeparatorParts) -> Element {
+    draw_separator(style_memo(MenuStyle::from_theme))
+}
+
+/// Vitral's menu separator with a style of your own for each theme.
+pub fn menu_separator_with(
+    style: impl Fn(&Theme) -> MenuStyle + Clone + 'static,
+) -> impl Skin<MenuSeparatorParts> {
+    move |_| draw_separator(style_memo(style.clone()))
 }
 
 /// How a dialog appears.
@@ -407,4 +438,14 @@ pub fn toast_with(style: impl Fn(&Theme) -> ToastStyle + Clone + 'static) -> imp
 pub fn toast_stack(parts: ToastStackParts) -> Element {
     let style = style_memo(ToastStyle::from_theme);
     parts.toasts.gap(move || style.with(|style| style.gap))
+}
+
+/// Vitral's stack of toasts with a style of your own for each theme.
+pub fn toast_stack_with(
+    style: impl Fn(&Theme) -> ToastStyle + Clone + 'static,
+) -> impl Skin<ToastStackParts> {
+    move |parts: ToastStackParts| {
+        let style = style_memo(style.clone());
+        parts.toasts.gap(move || style.with(|style| style.gap))
+    }
 }
