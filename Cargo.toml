@@ -62,3 +62,11 @@ vitral-date-picker = { path = "crates/date-picker", version = "0.0.6", default-f
 vitral-color-picker = { path = "crates/color-picker", version = "0.0.6", default-features = false }
 vitral-code-view = { path = "crates/code-view", version = "0.0.6" }
 vitral-dock = { path = "crates/dock", version = "0.0.6" }
+
+# Keep dev and test builds fast and small on disk (especially Windows MSVC `.pdb` files):
+# line tables preserve backtraces for Vitral's own crates while dependencies omit debug info.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = 0

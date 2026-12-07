@@ -2,49 +2,49 @@
 
 // The example files themselves, so the tests cover exactly what `cargo run --example` shows.
 #[allow(dead_code)]
-#[path = "../../vitral/examples/booking_form.rs"]
+#[path = "../../../vitral/examples/booking_form.rs"]
 mod booking_form;
 #[allow(dead_code)]
-#[path = "../../vitral/examples/counter.rs"]
+#[path = "../../../vitral/examples/counter.rs"]
 mod counter;
 #[allow(dead_code)]
-#[path = "../../vitral/examples/custom_look.rs"]
+#[path = "../../../vitral/examples/custom_look.rs"]
 mod custom_look;
 #[allow(dead_code)]
-#[path = "../../vitral/examples/dashboard.rs"]
+#[path = "../../../vitral/examples/dashboard.rs"]
 mod dashboard;
 #[allow(dead_code)]
-#[path = "../../vitral/examples/form.rs"]
+#[path = "../../../vitral/examples/form.rs"]
 mod form;
 #[allow(dead_code)]
-#[path = "../../vitral/examples/gallery.rs"]
+#[path = "../../../vitral/examples/gallery.rs"]
 mod gallery;
 #[allow(dead_code)]
-#[path = "../../vitral/examples/hello.rs"]
+#[path = "../../../vitral/examples/hello.rs"]
 mod hello;
 #[allow(dead_code)]
-#[path = "../../vitral/examples/log_viewer.rs"]
+#[path = "../../../vitral/examples/log_viewer.rs"]
 mod log_viewer;
 #[allow(dead_code)]
-#[path = "../../vitral/examples/notes.rs"]
+#[path = "../../../vitral/examples/notes.rs"]
 mod notes;
 #[allow(dead_code)]
-#[path = "../../vitral/examples/order_form.rs"]
+#[path = "../../../vitral/examples/order_form.rs"]
 mod order_form;
 #[allow(dead_code)]
-#[path = "../../vitral/examples/photo_library.rs"]
+#[path = "../../../vitral/examples/photo_library.rs"]
 mod photo_library;
 #[allow(dead_code)]
-#[path = "../../vitral/examples/preferences.rs"]
+#[path = "../../../vitral/examples/preferences.rs"]
 mod preferences;
 #[allow(dead_code)]
-#[path = "../../vitral/examples/sales_dashboard.rs"]
+#[path = "../../../vitral/examples/sales_dashboard.rs"]
 mod sales_dashboard;
 #[allow(dead_code)]
-#[path = "../../vitral/examples/source_browser.rs"]
+#[path = "../../../vitral/examples/source_browser.rs"]
 mod source_browser;
 #[allow(dead_code)]
-#[path = "../../vitral/examples/themes.rs"]
+#[path = "../../../vitral/examples/themes.rs"]
 mod themes;
 
 use vitral::{
