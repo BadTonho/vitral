@@ -197,9 +197,9 @@ pub mod prelude {
         CursorIcon, DragEndEvent, DragEvent, DragPayload, DragStart, DropEffect, EditAction,
         Element, FileDropEvent, Fit, FocusHandle, GpuSurfaceHandle, Interaction, ItemHeight,
         KeyEvent, Keymap, MouseButton, Orientation, PointerEvent, Propagation, ScrollAxes,
-        ScrollHandle, ThemeChoice, View, bitmap, canvas, column, container, dynamic, empty,
-        for_each, gpu_surface, row, text, text_edit, use_clipboard, use_theme, use_theme_choice,
-        virtual_list,
+        ScrollDelta, ScrollHandle, ThemeChoice, View, WheelEvent, bitmap, canvas, column,
+        container, dynamic, empty, for_each, gpu_surface, row, text, text_edit, use_clipboard,
+        use_theme, use_theme_choice, virtual_list,
     };
     pub use vitral_view::{NativeBounds, NativeHostHandle, WindowKey, native_host, use_service};
     pub use vitral_widgets::{

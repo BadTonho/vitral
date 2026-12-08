@@ -6,7 +6,7 @@ use crate::{
     control::{Control, ElementRef},
     event::{
         DragEndEvent, DragEvent, DragStart, DropEffect, FileDropEvent, KeyEvent, PointerEvent,
-        Propagation,
+        Propagation, WheelEvent,
     },
     handles::{FocusHandle, Interaction},
     overlay::Overlay,
@@ -51,6 +51,14 @@ impl Element {
     /// Runs when the pointer leaves this element and its children.
     pub fn on_pointer_leave(mut self, handler: impl FnMut(&PointerEvent) + 'static) -> Self {
         self.handlers.leave = Some(Box::new(handler));
+        self
+    }
+
+    /// Runs when the mouse wheel turns or a touchpad scrolls over this element or one of its
+    /// children. Returning [`Propagation::Stop`] consumes the scroll before ancestor wheel
+    /// handlers and scroll containers receive it.
+    pub fn on_wheel(mut self, handler: impl FnMut(&WheelEvent) -> Propagation + 'static) -> Self {
+        self.handlers.wheel = Some(Box::new(handler));
         self
     }
 

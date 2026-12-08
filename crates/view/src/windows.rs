@@ -17,7 +17,7 @@ use std::{
     path::PathBuf,
     rc::{Rc, Weak},
 };
-use vitral_core::{Color, Size};
+use vitral_core::{Bitmap, Color, Size};
 use vitral_reactive::{Scope, Signal, signal, untrack, use_context};
 
 /// How a window opens.
@@ -28,6 +28,12 @@ pub struct WindowOptions {
     pub size: Size,
     pub min_size: Option<Size>,
     pub resizable: bool,
+    /// Whether the operating system draws its title bar and borders around the window.
+    pub decorations: bool,
+    /// Optional RGBA window icon shown in the taskbar, title bar or window switcher.
+    pub icon: Option<Bitmap>,
+    /// Application identifier for desktop environments (Wayland `app_id` / X11 `WM_CLASS` on Linux).
+    pub app_id: Option<String>,
     /// The color behind everything the window draws. Without one, the theme's surface color,
     /// which follows light and dark mode.
     pub background: Option<Color>,
@@ -40,6 +46,9 @@ impl WindowOptions {
             size: Size::new(800.0, 600.0),
             min_size: None,
             resizable: true,
+            decorations: true,
+            icon: None,
+            app_id: None,
             background: None,
         }
     }
@@ -56,6 +65,21 @@ impl WindowOptions {
 
     pub fn resizable(mut self, resizable: bool) -> Self {
         self.resizable = resizable;
+        self
+    }
+
+    pub fn decorations(mut self, decorations: bool) -> Self {
+        self.decorations = decorations;
+        self
+    }
+
+    pub fn icon(mut self, icon: Bitmap) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    pub fn app_id(mut self, app_id: impl Into<String>) -> Self {
+        self.app_id = Some(app_id.into());
         self
     }
 
@@ -145,6 +169,12 @@ pub enum WindowCommand {
     /// Bring the window to the front.
     Focus(WindowKey),
     SetTitle(WindowKey, String),
+    /// Minimize the window to the taskbar or dock.
+    Minimize(WindowKey),
+    /// Maximize or restore the window.
+    SetMaximized(WindowKey, bool),
+    /// Start an interactive window drag (for applications drawing their own title bar).
+    DragWindow(WindowKey),
     /// Show a file dialog over the window, and call `done` with the answer.
     FileDialog {
         window: WindowKey,
@@ -162,6 +192,11 @@ impl fmt::Debug for WindowCommand {
             WindowCommand::Close(window) => write!(f, "Close({window:?})"),
             WindowCommand::Focus(window) => write!(f, "Focus({window:?})"),
             WindowCommand::SetTitle(window, title) => write!(f, "SetTitle({window:?}, {title:?})"),
+            WindowCommand::Minimize(window) => write!(f, "Minimize({window:?})"),
+            WindowCommand::SetMaximized(window, maximized) => {
+                write!(f, "SetMaximized({window:?}, {maximized})")
+            }
+            WindowCommand::DragWindow(window) => write!(f, "DragWindow({window:?})"),
             WindowCommand::FileDialog {
                 window, request, ..
             } => write!(f, "FileDialog({window:?}, {request:?})"),
@@ -171,6 +206,7 @@ impl fmt::Debug for WindowCommand {
 
 struct Entry {
     open: Signal<bool>,
+    maximized: Signal<bool>,
     on_close_requested: Option<CloseHandler>,
 }
 
@@ -222,7 +258,7 @@ impl WindowHub {
 
     /// A new window, counted as open from now.
     pub fn register(&self) -> WindowKey {
-        let open = self.hub.scope.run(|| signal(true));
+        let (open, maximized) = self.hub.scope.run(|| (signal(true), signal(false)));
         let mut registry = self.hub.registry.borrow_mut();
         registry.next += 1;
         let key = WindowKey(registry.next);
@@ -230,10 +266,28 @@ impl WindowHub {
             key,
             Entry {
                 open,
+                maximized,
                 on_close_requested: None,
             },
         );
         key
+    }
+
+    /// Updates the reactive maximized state reported by [`WindowHandle::is_maximized`].
+    pub fn set_maximized_state(&self, window: WindowKey, maximized: bool) {
+        let signal = self
+            .hub
+            .registry
+            .borrow()
+            .windows
+            .get(&window)
+            .map(|entry| entry.maximized);
+        if let Some(signal) = signal
+            && signal.is_alive()
+            && signal.get_untracked() != maximized
+        {
+            signal.set(maximized);
+        }
     }
 
     /// Takes what was asked since the last call, in order.
@@ -377,6 +431,45 @@ impl WindowHandle {
     pub fn set_title(&self, title: impl Into<String>) {
         if let Some((hub, key)) = self.target() {
             hub.push(WindowCommand::SetTitle(key, title.into()));
+        }
+    }
+
+    /// Whether the window is currently maximized. Reactive.
+    pub fn is_maximized(&self) -> bool {
+        let Some(hub) = self.hub.upgrade() else {
+            return false;
+        };
+        let maximized = self.key.and_then(|key| {
+            let registry = hub.registry.borrow();
+            registry.windows.get(&key).map(|entry| entry.maximized)
+        });
+        maximized.is_some_and(|maximized| maximized.get())
+    }
+
+    /// Minimizes the window.
+    pub fn minimize(&self) {
+        if let Some((hub, key)) = self.target() {
+            hub.push(WindowCommand::Minimize(key));
+        }
+    }
+
+    /// Maximizes (`true`) or restores (`false`) the window.
+    pub fn set_maximized(&self, maximized: bool) {
+        if let Some((hub, key)) = self.target() {
+            hub.push(WindowCommand::SetMaximized(key, maximized));
+        }
+    }
+
+    /// Toggles between maximized and restored states.
+    pub fn toggle_maximized(&self) {
+        let current = untrack(|| self.is_maximized());
+        self.set_maximized(!current);
+    }
+
+    /// Begins dragging the window with the pointer (for custom title bars).
+    pub fn drag_window(&self) {
+        if let Some((hub, key)) = self.target() {
+            hub.push(WindowCommand::DragWindow(key));
         }
     }
 
@@ -595,5 +688,49 @@ pub fn use_file_dialog() -> FileDialog {
             directory: None,
             file_name: None,
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_options_configure_decorations_icon_and_app_id() {
+        let icon = Bitmap::from_rgba8(2, 2, vec![255; 16]).unwrap();
+        let options = WindowOptions::new("Studio")
+            .decorations(false)
+            .icon(icon.clone())
+            .app_id("dev.example.studio");
+        assert!(!options.decorations);
+        assert_eq!(options.icon, Some(icon));
+        assert_eq!(options.app_id.as_deref(), Some("dev.example.studio"));
+    }
+
+    #[test]
+    fn window_handle_emits_minimize_maximize_and_drag_commands() {
+        let hub = WindowHub::new();
+        let key = hub.register();
+        let handle = hub.window(key);
+
+        assert!(!handle.is_maximized());
+        handle.minimize();
+        handle.toggle_maximized();
+        handle.drag_window();
+
+        let commands = hub.take_commands();
+        assert_eq!(commands.len(), 3);
+        assert!(matches!(commands[0], WindowCommand::Minimize(k) if k == key));
+        assert!(matches!(commands[1], WindowCommand::SetMaximized(k, true) if k == key));
+        assert!(matches!(commands[2], WindowCommand::DragWindow(k) if k == key));
+
+        hub.set_maximized_state(key, true);
+        assert!(handle.is_maximized());
+        handle.toggle_maximized();
+        let next = hub.take_commands();
+        assert!(matches!(
+            next.as_slice(),
+            [WindowCommand::SetMaximized(k, false)] if *k == key
+        ));
     }
 }

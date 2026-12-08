@@ -20,9 +20,24 @@ pub(crate) fn attributes(options: &WindowOptions) -> WindowAttributes {
         .with_title(&options.title)
         .with_inner_size(LogicalSize::new(options.size.width, options.size.height))
         .with_resizable(options.resizable)
+        .with_decorations(options.decorations)
         .with_transparent(transparent);
     if let Some(min) = options.min_size {
         attributes = attributes.with_min_inner_size(LogicalSize::new(min.width, min.height));
+    }
+    if let Some(bitmap) = &options.icon
+        && let Ok(icon) = winit::window::Icon::from_rgba(
+            bitmap.pixels().to_vec(),
+            bitmap.width(),
+            bitmap.height(),
+        )
+    {
+        attributes = attributes.with_window_icon(Some(icon));
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(app_id) = &options.app_id {
+        use winit::platform::wayland::WindowAttributesExtWayland;
+        attributes = attributes.with_name(app_id, &options.title);
     }
     attributes
 }
@@ -122,5 +137,23 @@ impl OpenWindow {
             self.cursor_icon = icon;
             self.window.set_cursor(cursor_icon(icon));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vitral_core::Bitmap;
+
+    #[test]
+    fn window_attributes_apply_decorations_and_icon() {
+        let icon = Bitmap::from_rgba8(4, 4, vec![255; 64]).unwrap();
+        let options = WindowOptions::new("Demo")
+            .decorations(false)
+            .icon(icon)
+            .app_id("dev.example.demo");
+        let attrs = attributes(&options);
+        assert!(!attrs.decorations);
+        assert!(attrs.window_icon.is_some());
     }
 }

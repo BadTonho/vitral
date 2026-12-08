@@ -26,7 +26,7 @@ use crate::{
     control::{ElementRef, SharedControl},
     event::{
         CursorIcon, DragEndEvent, DragEvent, DragStart, DropEffect, FileDropEvent, KeyEvent,
-        PointerEvent, Propagation,
+        PointerEvent, Propagation, WheelEvent,
     },
     handles::{FocusHandle, GpuSurfaceHandle, Interaction, NativeHostHandle, ScrollHandle},
     overlay::Overlay,
@@ -62,6 +62,7 @@ pub enum Fit {
 }
 
 pub(crate) type Handler = Box<dyn FnMut(&PointerEvent)>;
+pub(crate) type WheelHandler = Box<dyn FnMut(&WheelEvent) -> Propagation>;
 pub(crate) type KeyHandler = Box<dyn FnMut(&KeyEvent) -> Propagation>;
 pub(crate) type ActionHandler = Box<dyn FnMut(&dyn Any)>;
 pub(crate) type TextHandler = Box<dyn FnMut(&str)>;
@@ -101,6 +102,7 @@ pub(crate) struct Handlers {
     pub moved: Option<Handler>,
     pub enter: Option<Handler>,
     pub leave: Option<Handler>,
+    pub wheel: Option<WheelHandler>,
 }
 
 /// Keyboard, focus and action handlers of one element.

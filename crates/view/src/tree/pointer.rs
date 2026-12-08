@@ -11,7 +11,9 @@ use super::{
 use crate::{
     builder::Handler,
     control::ControlEvent,
-    event::{CursorIcon, Modifiers, MouseButton, PointerEvent, Propagation, ScrollDelta},
+    event::{
+        CursorIcon, Modifiers, MouseButton, PointerEvent, Propagation, ScrollDelta, WheelEvent,
+    },
 };
 use vitral_core::Point;
 
@@ -609,22 +611,62 @@ pub(crate) fn click(tree: &Shared, id: ElementId, position: Point) -> bool {
     clickable || handled
 }
 
-/// The wheel turned or the touchpad scrolled over `position`. The innermost scroll container
-/// that can still move in that direction takes the whole delta. Returns whether one did.
+/// The wheel turned or the touchpad scrolled over `position`. Custom [`Element::on_wheel`]
+/// handlers run first from innermost to outermost; returning [`Propagation::Stop`] consumes the
+/// event. Otherwise the innermost scroll container that can still move in that direction takes
+/// the whole delta. Returns whether anything handled the wheel event.
 pub(crate) fn wheel(
     tree: &Shared,
     position: Point,
-    delta: ScrollDelta,
+    raw_delta: ScrollDelta,
     modifiers: Modifiers,
 ) -> bool {
-    let mut delta = delta.pixels();
+    let chain = {
+        let mut inner = tree.borrow_mut();
+        inner.pointer = position;
+        inner.input_chain(position)
+    };
+
+    for &id in &chain {
+        let extracted = {
+            let mut inner = tree.borrow_mut();
+            let rect = inner.layout.rect(id);
+            let handler = inner
+                .nodes
+                .get_mut(id)
+                .and_then(|node| node.handlers.wheel.take());
+            handler.map(|handler| (handler, rect))
+        };
+        let Some((mut handler, rect)) = extracted else {
+            continue;
+        };
+        let local = rect
+            .map(|rect| Point::new(position.x - rect.origin.x, position.y - rect.origin.y))
+            .unwrap_or(position);
+        let event = WheelEvent {
+            position,
+            local,
+            delta: raw_delta,
+            modifiers,
+        };
+        let propagation = handler(&event);
+        if let Some(node) = tree.borrow_mut().nodes.get_mut(id)
+            && node.handlers.wheel.is_none()
+        {
+            node.handlers.wheel = Some(handler);
+        }
+        if propagation == Propagation::Stop {
+            settle(tree);
+            return true;
+        }
+    }
+
+    let mut delta = raw_delta.pixels();
     // With Shift held, a vertical wheel scrolls sideways.
     if modifiers.shift && delta.x == 0.0 {
         delta = Point::new(delta.y, 0.0);
     }
     let mut inner = tree.borrow_mut();
-    inner.pointer = position;
-    let chain = inner.input_chain(position);
     for id in chain {
         let Some(scroll) = inner.nodes.get(id).and_then(|node| node.scroll.as_ref()) else {
             continue;
@@ -652,4 +694,66 @@ pub(crate) fn wheel(
         }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Propagation, ScrollDelta, ViewTree, WheelEvent, container};
+    use std::{
+        cell::{Cell, RefCell},
+        rc::Rc,
+    };
+    use vitral_core::{Point, Size};
+    use vitral_layout::Length;
+
+    #[test]
+    fn on_wheel_consumes_or_propagates_events() {
+        let child_events = Rc::new(RefCell::new(Vec::<WheelEvent>::new()));
+        let parent_events = Rc::new(RefCell::new(Vec::<WheelEvent>::new()));
+        let consume = Rc::new(Cell::new(true));
+
+        let child_log = Rc::clone(&child_events);
+        let parent_log = Rc::clone(&parent_events);
+        let child_consume = Rc::clone(&consume);
+        let tree = ViewTree::new(move || {
+            container(
+                container(())
+                    .width(Length::Px(100.0))
+                    .height(Length::Px(100.0))
+                    .on_wheel(move |event| {
+                        child_log.borrow_mut().push(*event);
+                        if child_consume.get() {
+                            Propagation::Stop
+                        } else {
+                            Propagation::Continue
+                        }
+                    }),
+            )
+            .width(Length::Px(200.0))
+            .height(Length::Px(200.0))
+            .on_wheel(move |event| {
+                parent_log.borrow_mut().push(*event);
+                Propagation::Stop
+            })
+        });
+        let _ = tree.frame(Size::new(200.0, 200.0));
+
+        // When child stops propagation, parent does not receive the wheel event.
+        assert!(tree.wheel(
+            Point::new(20.0, 30.0),
+            ScrollDelta::Lines { x: 0.0, y: 1.0 }
+        ));
+        assert_eq!(child_events.borrow().len(), 1);
+        assert_eq!(parent_events.borrow().len(), 0);
+        assert_eq!(child_events.borrow()[0].local, Point::new(20.0, 30.0));
+
+        // When child continues propagation, parent receives the wheel event.
+        consume.set(false);
+        assert!(tree.wheel(
+            Point::new(20.0, 30.0),
+            ScrollDelta::Pixels { x: 4.0, y: -8.0 }
+        ));
+        assert_eq!(child_events.borrow().len(), 2);
+        assert_eq!(parent_events.borrow().len(), 1);
+    }
 }

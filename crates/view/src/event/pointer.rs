@@ -1,5 +1,6 @@
 //! Pointer input.
 
+use super::keyboard::Modifiers;
 use vitral_core::Point;
 
 /// A mouse button.
@@ -25,6 +26,19 @@ pub struct PointerEvent {
     /// 1 for a single press, 2 for a double press, 3 for a triple press, and so on, for
     /// presses, releases and clicks; 0 for moves.
     pub click_count: u32,
+}
+
+/// What a wheel or touchpad handler receives.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WheelEvent {
+    /// The pointer position in the window, in logical pixels.
+    pub position: Point,
+    /// The pointer position relative to the element's top-left corner.
+    pub local: Point,
+    /// How far the wheel or touchpad asked to scroll.
+    pub delta: ScrollDelta,
+    /// Modifier keys held during the wheel event.
+    pub modifiers: Modifiers,
 }
 
 /// How far a wheel or touchpad asks to scroll. Positive values scroll toward the end of the

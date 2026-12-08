@@ -396,6 +396,23 @@ impl Runner {
                     open.describe(false);
                 }
             }
+            WindowCommand::Minimize(window) => {
+                if let Some(open) = self.window_of(window) {
+                    open.window.set_minimized(true);
+                }
+            }
+            WindowCommand::SetMaximized(window, maximized) => {
+                if let Some(open) = self.window_of(window) {
+                    open.window.set_maximized(maximized);
+                    let current = open.window.is_maximized();
+                    self.hub.set_maximized_state(window, current);
+                }
+            }
+            WindowCommand::DragWindow(window) => {
+                if let Some(open) = self.window_of(window) {
+                    let _ = open.window.drag_window();
+                }
+            }
             WindowCommand::FileDialog {
                 window,
                 request,
@@ -558,9 +575,13 @@ impl ApplicationHandler<UserEvent> for Runner {
                 }
             }
             WindowEvent::Resized(size) => {
-                let open = &mut self.windows[index];
-                open.renderer.resize(size.width, size.height);
-                open.window.request_redraw();
+                let (key, maximized) = {
+                    let open = &mut self.windows[index];
+                    open.renderer.resize(size.width, size.height);
+                    open.window.request_redraw();
+                    (open.key, open.window.is_maximized())
+                };
+                self.hub.set_maximized_state(key, maximized);
             }
             WindowEvent::ScaleFactorChanged { .. } => {
                 self.windows[index].window.request_redraw();

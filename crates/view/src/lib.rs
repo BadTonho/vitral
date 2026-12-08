@@ -63,7 +63,7 @@ pub use control::{Control, ControlAction, ControlCx, ControlEvent, ElementRef, G
 pub use event::{
     Code, CursorIcon, DragEndEvent, DragEvent, DragPayload, DragStart, DropEffect, FileDropEvent,
     Key, KeyEvent, LINE_SCROLL, Modifiers, MouseButton, NamedKey, PointerEvent, Propagation,
-    ScrollDelta,
+    ScrollDelta, WheelEvent,
 };
 pub use handles::{
     FocusHandle, GpuSurfaceHandle, Interaction, NativeBounds, NativeHostHandle, ScrollHandle,
