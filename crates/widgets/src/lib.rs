@@ -64,8 +64,8 @@ pub use dialog::{Dialog, DialogParts, dialog};
 pub use image::{Image, ImageParts, image};
 pub use look::{Look, Skin, provide_look, use_look};
 pub use menu::{
-    Menu, MenuButton, MenuItem, MenuItemMark, MenuItemParts, MenuParts, MenuSeparatorParts,
-    context_menu, menu_button,
+    Menu, MenuButton, MenuItem, MenuItemMark, MenuItemParts, MenuParts, MenuPopup,
+    MenuSeparatorParts, context_menu, menu_button, menu_popup,
 };
 pub use number_field::{NumberField, NumberFieldParts, number_field};
 pub use number_format::{NumberFormat, NumberValue};

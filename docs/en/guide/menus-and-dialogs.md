@@ -37,6 +37,8 @@ The menu is built each time it opens. A click, Space, Enter or Down opens it; ar
 
 `context_menu(content, menu)` opens a menu with the right button, or with the Menu key or Shift+F10 under the element that has focus. For your own elements, `Element::on_context_menu` receives the point.
 
+`menu_popup(open, anchor, menu)` is for menus the application opens itself, such as after finding what is under the pointer in a canvas it draws: set `open` to `true` and the menu shows beside `anchor`, or at `.at_point(...)` in window coordinates. The menu sets `open` back to `false` when it closes, so the application can tell it was dismissed.
+
 ## Dialogs
 
 ```rust

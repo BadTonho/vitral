@@ -37,6 +37,8 @@ O menu é montado a cada abertura. Um clique, Espaço, Enter ou ↓ o abre; seta
 
 `context_menu(content, menu)` abre um menu com o botão direito, ou com a tecla Menu ou Shift+F10 abaixo do elemento com foco. Para elementos próprios, `Element::on_context_menu` recebe o ponto.
 
+`menu_popup(open, anchor, menu)` serve para menus que a própria aplicação abre, como depois de descobrir o que está sob o ponteiro num canvas que ela mesma desenha: coloque `open` em `true` e o menu aparece ao lado de `anchor`, ou em `.at_point(...)` em coordenadas da janela. O menu volta `open` para `false` ao fechar, então a aplicação fica sabendo que ele foi dispensado.
+
 ## Diálogos
 
 ```rust

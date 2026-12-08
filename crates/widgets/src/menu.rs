@@ -694,15 +694,83 @@ pub fn context_menu(content: impl View, menu: impl Fn() -> Menu + 'static) -> El
     untrack(move || {
         let open = signal(false);
         let at = signal(Point::default());
-        let area = ElementRef::new();
-        let overlay = root_overlay(open, Rc::new(menu), area, use_look())
-            .at_point(move || at.get_untracked());
-        container(content)
-            .element_ref(area)
+        menu_popup(open, content, menu)
+            .at_point(move || at.get_untracked())
+            .into_element()
             .on_context_menu(move |point| {
                 at.set(point);
                 open.set(true);
             })
-            .overlay(overlay)
     })
+}
+
+/// Shows the menu `menu` returns beside `anchor` while `open` is true. The application
+/// sets `open`, for instance after finding what is under the pointer in a canvas it draws
+/// itself; the menu sets it back to false when it closes, after a choice, Escape, Tab or a
+/// press outside. The menu is built each time it opens and works from the keyboard like
+/// any other menu.
+///
+/// ```
+/// use vitral_core::Point;
+/// use vitral_reactive::signal;
+/// use vitral_view::text;
+/// use vitral_widgets::{Menu, MenuItem, menu_popup};
+///
+/// let open = signal(false);
+/// let at = signal(Point::new(120.0, 80.0));
+/// let map = menu_popup(open, text("Map"), || {
+///     Menu::new().item(MenuItem::new("Drop a pin").on_select(|| {}))
+/// })
+/// .at_point(move || at.get());
+/// ```
+pub fn menu_popup(
+    open: Signal<bool>,
+    anchor: impl View,
+    menu: impl Fn() -> Menu + 'static,
+) -> MenuPopup {
+    MenuPopup {
+        open,
+        anchor: anchor.into_element(),
+        menu: Rc::new(menu),
+        placement: Placement::default(),
+        point: None,
+    }
+}
+
+#[must_use = "a component does nothing until it is part of a view"]
+pub struct MenuPopup {
+    open: Signal<bool>,
+    anchor: Element,
+    menu: Rc<dyn Fn() -> Menu>,
+    placement: Placement,
+    point: Option<Rc<dyn Fn() -> Point>>,
+}
+
+impl MenuPopup {
+    /// Where the menu opens beside the anchor; below it by default.
+    pub fn placement(mut self, placement: Placement) -> Self {
+        self.placement = placement;
+        self
+    }
+
+    /// Opens the menu next to the point `point` returns, in window coordinates, instead of
+    /// beside the anchor. It is read again at each layout.
+    pub fn at_point(mut self, point: impl Fn() -> Point + 'static) -> Self {
+        self.point = Some(Rc::new(point));
+        self
+    }
+}
+
+impl View for MenuPopup {
+    fn into_element(self) -> Element {
+        untrack(move || {
+            let area = ElementRef::new();
+            let overlay = root_overlay(self.open, self.menu, area, use_look());
+            let overlay = match self.point {
+                Some(point) => overlay.at_point(move || point()),
+                None => overlay.placement(self.placement),
+            };
+            container(self.anchor).element_ref(area).overlay(overlay)
+        })
+    }
 }

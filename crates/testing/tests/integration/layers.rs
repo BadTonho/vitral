@@ -12,7 +12,7 @@ use vitral_view::{
 };
 use vitral_widgets::{
     Look, Menu, MenuItem, Toast, ToastKind, Toaster, button, context_menu, dialog, menu_button,
-    popover, provide_look, text_field, toast_host, toaster,
+    menu_popup, popover, provide_look, text_field, toast_host, toaster,
 };
 
 type Log = Rc<RefCell<Vec<String>>>;
@@ -310,6 +310,52 @@ fn context_menus_open_at_the_pointer_and_from_the_keyboard() {
     assert_eq!(focused_name(&mut ui), "Rotate");
     ui.press("Escape");
     assert_eq!(focused_name(&mut ui), "Photo");
+}
+
+#[test]
+fn a_menu_popup_opens_where_the_application_says_and_reports_closing() {
+    let log = Log::default();
+    let mut handle = None;
+    let mut ui = harness({
+        let log = log.clone();
+        let handle = &mut handle;
+        move || {
+            let open = signal(false);
+            *handle = Some(open);
+            column((
+                menu_popup(open, text("Canvas"), move || {
+                    Menu::new()
+                        .item(MenuItem::new("Drop a pin").on_select(push(&log, "pin")))
+                        .item(MenuItem::new("Measure").disabled(true))
+                })
+                .at_point(|| Point::new(120.0, 90.0)),
+                button("Other"),
+            ))
+        }
+    });
+    let open = handle.expect("the view ran");
+    assert!(!menu_is_open(&mut ui));
+
+    open.set(true);
+    let menu = ui.all_by_role(Role::Menu).remove(0);
+    assert_eq!(menu.bounds.origin, Point::new(120.0, 90.0));
+    assert_eq!(focused_name(&mut ui), "Drop a pin");
+    ui.press("Escape");
+    assert!(!menu_is_open(&mut ui));
+    assert!(!open.get_untracked());
+
+    open.set(true);
+    ui.press("Enter");
+    assert_eq!(entries(&log), ["pin"]);
+    assert!(!menu_is_open(&mut ui));
+    assert!(!open.get_untracked());
+
+    open.set(true);
+    let other = center(&mut ui, Role::Button, "Other");
+    ui.click(other);
+    assert!(!menu_is_open(&mut ui));
+    assert!(!open.get_untracked());
+    assert!(entries(&log).is_empty());
 }
 
 // ---- popovers -------------------------------------------------------------------------------
