@@ -590,6 +590,8 @@ impl TestHarness {
     /// Draws the current frame at `scale` on the theme's surface color and reads the pixels
     /// back. Fails when the machine has no graphics adapter.
     pub fn render_image(&mut self, scale: f32) -> Result<Image, RenderError> {
+        static GPU_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = GPU_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let scene = self.scene();
         let mut renderer = Renderer::headless()?;
         let width = (self.size.width * scale).ceil() as u32;

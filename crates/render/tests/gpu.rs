@@ -13,26 +13,29 @@ fn text_system() -> TextSystem {
     TextSystem::with_fonts([inter.to_vec()])
 }
 
-fn renderer() -> Option<Renderer> {
-    match Renderer::headless() {
-        Ok(renderer) => Some(renderer),
+static GPU_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn with_renderer<T>(f: impl FnOnce(&mut Renderer) -> T) -> Option<T> {
+    let _guard = GPU_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut renderer = match Renderer::headless() {
+        Ok(renderer) => renderer,
         Err(error) if std::env::var_os("VITRAL_REQUIRE_GPU").is_some() => {
             panic!("VITRAL_REQUIRE_GPU is set but no adapter is available: {error}")
         }
         Err(error) => {
             eprintln!("SKIPPED: no graphics adapter on this machine ({error})");
-            None
+            return None;
         }
-    }
+    };
+    Some(f(&mut renderer))
 }
 
 fn render(scene: &Scene, text: &mut TextSystem, size: u32, scale: f32) -> Option<Image> {
-    let mut renderer = renderer()?;
-    Some(
+    with_renderer(|renderer| {
         renderer
             .render_image(scene, text, size, size, scale, Color::WHITE)
-            .expect("the image is read back"),
-    )
+            .expect("the image is read back")
+    })
 }
 
 fn close(actual: [u8; 4], expected: [u8; 4]) -> bool {
@@ -370,18 +373,16 @@ fn a_surface_over_nothing_but_the_background_still_draws() {
         12.0,
         Color::BLACK.with_alpha(0.5),
     );
-    let mut renderer = match renderer() {
-        Some(renderer) => renderer,
-        None => return,
-    };
-    // Twice, reusing the textures, and at another size.
-    for size in [48, 48, 96] {
-        let image = renderer
-            .render_image(&scene, &mut text_system(), size, size, 1.0, Color::WHITE)
-            .expect("the image is read back");
-        assert!(close(image.pixel(24, 24).unwrap(), [128, 128, 128, 255]));
-        assert!(close(image.pixel(44, 44).unwrap(), [255, 255, 255, 255]));
-    }
+    with_renderer(|renderer| {
+        // Twice, reusing the textures, and at another size.
+        for size in [48, 48, 96] {
+            let image = renderer
+                .render_image(&scene, &mut text_system(), size, size, 1.0, Color::WHITE)
+                .expect("the image is read back");
+            assert!(close(image.pixel(24, 24).unwrap(), [128, 128, 128, 255]));
+            assert!(close(image.pixel(44, 44).unwrap(), [255, 255, 255, 255]));
+        }
+    });
 }
 
 #[test]
