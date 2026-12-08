@@ -714,3 +714,45 @@ fn the_last_toast_is_still_drawn_while_the_stack_leaves() {
     toaster.show(Toast::new("Sent").persistent());
     assert!(ui.has_text("Sent") && !ui.has_text("Saved"));
 }
+
+#[test]
+fn a_pointer_transparent_layer_lets_presses_through() {
+    let build = |transparent: bool, log: &Log| {
+        let log = Rc::clone(log);
+        move || {
+            let note = column(text("Only shows something"))
+                .absolute(vitral_layout::Inset {
+                    top: Some(0.0),
+                    left: Some(0.0),
+                    right: None,
+                    bottom: None,
+                })
+                .size(300.0, 100.0);
+            let note = if transparent {
+                note.pointer_transparent()
+            } else {
+                note
+            };
+            vitral_view::container((
+                vitral_view::container(button("Under").on_click(push(&log, "pressed")))
+                    .size(300.0, 100.0),
+                note,
+            ))
+        }
+    };
+    let log: Log = Rc::default();
+    let mut ui = harness(build(true, &log));
+    let under = center(&mut ui, Role::Button, "Under");
+    ui.click(under);
+    assert_eq!(entries(&log), ["pressed"]);
+    assert!(ui.has_text("Only shows something"));
+
+    let log: Log = Rc::default();
+    let mut ui = harness(build(false, &log));
+    let under = center(&mut ui, Role::Button, "Under");
+    ui.click(under);
+    assert!(
+        entries(&log).is_empty(),
+        "an ordinary layer takes the press"
+    );
+}

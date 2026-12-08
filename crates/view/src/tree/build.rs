@@ -127,6 +127,7 @@ fn build_in_scope(tree: &Shared, element: Element, parent: Option<ElementId>) ->
         semantic_role,
         semantic_properties,
         semantics_hidden,
+        pointer_transparent,
         overlay: attached,
         children,
         handlers,
@@ -288,6 +289,7 @@ fn build_in_scope(tree: &Shared, element: Element, parent: Option<ElementId>) ->
             semantic_role,
             semantics: Default::default(),
             semantics_hidden,
+            pointer_transparent,
             scroll: scroll_node,
             overlay: None,
         };

@@ -77,3 +77,5 @@ Toasts nunca pegam o foco e ficam acima dos diálogos. Duram cinco segundos, a m
 ## Conteúdo flutuante próprio
 
 `Element::overlay` é a primitiva por trás de todos eles. Um `Overlay` pode ser ancorado, `.centered()`, `.in_corner(...)` ou `.at_point(...)`, `.modal(scrim)` e `.topmost()`. Veja [controles e overlays](../architecture/controls-and-overlays.md).
+
+Conteúdo que só mostra algo sobre o que está embaixo, como um cartão de hover descrevendo o texto sob o ponteiro, pode ser `.pointer_transparent()`: cliques, hover e a roda do mouse passam por ele e por seus filhos até o que está abaixo, como se ele não estivesse ali.

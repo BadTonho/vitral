@@ -206,6 +206,14 @@ impl Element {
         self
     }
 
+    /// Lets the pointer through the element and its children to what is under them, for
+    /// content that only shows something, such as a tooltip over a text it describes. The
+    /// pointer neither hovers nor presses what is inside.
+    pub fn pointer_transparent(mut self) -> Self {
+        self.pointer_transparent = true;
+        self
+    }
+
     // ---- focus --------------------------------------------------------------------------
 
     /// Makes the focusable elements inside one Tab stop, as the buttons of a radio group

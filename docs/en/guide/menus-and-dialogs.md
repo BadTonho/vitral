@@ -77,3 +77,5 @@ Toasts never take focus and stay above dialogs. They last five seconds unless `.
 ## Your own floating content
 
 `Element::overlay` is the primitive behind all of these. An `Overlay` can be anchored, `.centered()`, `.in_corner(...)` or `.at_point(...)`, `.modal(scrim)` and `.topmost()`. See [controls and overlays](../architecture/controls-and-overlays.md).
+
+Content that only shows something over what is under it, such as a hover card describing the text beneath the pointer, can be made `.pointer_transparent()`: presses, hovering and the wheel pass through it and its children to what is below, as if it were not there.

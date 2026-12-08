@@ -204,6 +204,8 @@ pub(crate) struct Node {
     pub semantic_role: Option<Role>,
     pub semantics: SemanticData,
     pub semantics_hidden: bool,
+    /// The pointer passes through the node and its children.
+    pub pointer_transparent: bool,
     pub scroll: Option<ScrollNode>,
     /// Set on the root of an open overlay.
     pub overlay: Option<OverlayState>,

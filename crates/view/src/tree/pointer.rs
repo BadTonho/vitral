@@ -63,7 +63,7 @@ impl Inner {
         let (Some(node), Some(rect)) = (self.nodes.get(id), self.layout.rect(id)) else {
             return false;
         };
-        if node.hidden {
+        if node.hidden || node.pointer_transparent {
             return false;
         }
         let inside = rect.contains(point);
