@@ -150,16 +150,19 @@ impl Inner {
             || role.is_named_by_content()
             || (role == Role::Group && self.is_clickable(node));
         // A password's characters are never given out, only their count.
-        let text = node.editor().map(|editor| {
-            let selection = editor.buffer.selection();
-            TextContent {
-                text: editor.buffer.shown_text(),
-                anchor: editor.buffer.to_shown(selection.anchor),
-                focus: editor.buffer.to_shown(selection.focus),
-                lines: editor::text_lines(self, id),
-            }
-        });
         let mut data = node.semantics.clone();
+        let text = node
+            .editor()
+            .map(|editor| {
+                let selection = editor.buffer.selection();
+                TextContent {
+                    text: editor.buffer.shown_text(),
+                    anchor: editor.buffer.to_shown(selection.anchor),
+                    focus: editor.buffer.to_shown(selection.focus),
+                    lines: editor::text_lines(self, id),
+                }
+            })
+            .or_else(|| data.text.take());
         if let Some(editor) = node.editor() {
             data.read_only |= editor.read_only;
             if data.placeholder.is_none() && !editor.placeholder.is_empty() {

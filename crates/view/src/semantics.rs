@@ -198,6 +198,9 @@ pub struct SemanticData {
     pub labelled_by: Option<ElementRef>,
     /// The element this one shows or changes, such as a combo box's list.
     pub controls: Option<ElementRef>,
+    /// The text of an element that draws editable text itself, such as a code editor on a
+    /// canvas, with its caret and selection. Text fields describe their own text.
+    pub text: Option<TextContent>,
 }
 
 pub(crate) type SemanticEdit = Box<dyn FnOnce(&mut SemanticData)>;
@@ -289,6 +292,15 @@ impl Semantics {
 
     pub fn invalid(self, invalid: impl IntoProp<bool>) -> Self {
         self.with(invalid.into_prop(), |data, value| data.invalid = value)
+    }
+
+    /// The text the element shows and edits, line by line, with the caret and selection, for
+    /// an element that draws its text itself. Requests to move the selection or change the
+    /// text reach the element's `Control` as
+    /// [`ControlEvent::Assistive`](crate::ControlEvent::Assistive). Describe only what the
+    /// reader needs, such as the lines on screen of a long document.
+    pub fn text(self, text: impl IntoProp<TextContent>) -> Self {
+        self.with(text.into_prop(), |data, value| data.text = Some(value))
     }
 
     pub fn read_only(self, read_only: impl IntoProp<bool>) -> Self {

@@ -304,3 +304,120 @@ fn requests_become_actions_on_elements_that_exist() {
         None
     );
 }
+
+#[test]
+fn text_drawn_by_the_element_itself_is_described_and_its_requests_reach_its_control() {
+    use std::{cell::RefCell, rc::Rc};
+    use vitral_core::Rect;
+    use vitral_view::{
+        Control, ControlCx, ControlEvent, Propagation, TextCharacter, TextContent, TextLine,
+    };
+
+    /// A canvas editor: the text it draws, with the caret after "one".
+    fn content(selection: (usize, usize)) -> TextContent {
+        let lines = ["one\n", "two"];
+        let mut start = 0;
+        let lines = lines
+            .iter()
+            .enumerate()
+            .map(|(row, line)| {
+                let range = start..start + line.len();
+                start = range.end;
+                TextLine {
+                    range,
+                    bounds: Rect::new(10.0, 10.0 + row as f32 * 20.0, 200.0, 20.0),
+                    characters: line
+                        .chars()
+                        .enumerate()
+                        .map(|(column, character)| TextCharacter {
+                            length: character.len_utf8(),
+                            x: column as f32 * 8.0,
+                            width: 8.0,
+                        })
+                        .collect(),
+                    word_starts: vec![0],
+                }
+            })
+            .collect();
+        TextContent {
+            text: "one\ntwo".into(),
+            anchor: selection.0,
+            focus: selection.1,
+            lines,
+        }
+    }
+
+    struct Canvas(Rc<RefCell<Vec<SemanticAction>>>);
+    impl Control for Canvas {
+        fn event(&self, _cx: &mut ControlCx, event: &ControlEvent) -> Propagation {
+            match event {
+                ControlEvent::Assistive(action) => {
+                    self.0.borrow_mut().push((*action).clone());
+                    Propagation::Stop
+                }
+                _ => Propagation::Continue,
+            }
+        }
+    }
+
+    let requests = Rc::new(RefCell::new(Vec::new()));
+    let selection = signal((3, 3));
+    let seen = requests.clone();
+    let tree = build(move || {
+        column(
+            container(())
+                .size(200.0, 40.0)
+                .focusable()
+                .semantics(
+                    Semantics::new(ViewRole::MultilineTextInput)
+                        .label("Editor")
+                        .text(move || content(selection.get())),
+                )
+                .control(Canvas(seen)),
+        )
+    });
+    let mut bridge = AccessibilityTree::default();
+    let mut consumer = Tree::new(bridge.full_update(&tree.semantics(), 1.0), true);
+    let input = consumer
+        .state()
+        .root()
+        .children()
+        .next()
+        .expect("the editor");
+    assert!(input.supports_text_ranges());
+    assert_eq!(input.document_range().text(), "one\ntwo");
+
+    // The selection follows the element's own state.
+    selection.set((4, 7));
+    tree.layout(WINDOW);
+    consumer.update_and_process_changes(bridge.update(&tree.semantics(), 1.0), &mut Ignore);
+    assert_eq!(selected(&consumer), "two");
+
+    // A request to select goes to the element, which moves its own caret.
+    let node = tree
+        .semantics()
+        .nodes
+        .into_iter()
+        .find(|node| node.text.is_some())
+        .expect("the editor");
+    assert!(tree.perform_semantic_action(
+        node.id,
+        &SemanticAction::SetTextSelection {
+            anchor: 0,
+            focus: 3
+        },
+    ));
+    assert!(
+        tree.perform_semantic_action(node.id, &SemanticAction::ReplaceSelectedText("ONE".into()),)
+    );
+    assert_eq!(
+        *requests.borrow(),
+        [
+            SemanticAction::SetTextSelection {
+                anchor: 0,
+                focus: 3
+            },
+            SemanticAction::ReplaceSelectedText("ONE".into()),
+        ]
+    );
+}

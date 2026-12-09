@@ -24,6 +24,19 @@ column((
 
 Descreva um elemento com `.semantics(Semantics::new(Role::...))`, com propriedades reativas como `.toggled(...)`, `.value(...)` ou `.numeric(...)`. Pedidos de tecnologias assistivas chegam ao `Control` do elemento como `ControlEvent::Assistive`; foco, cliques, rolagem até o elemento e edição de texto são tratados pela árvore.
 
+Um elemento que desenha o próprio texto editável, como um editor de código num canvas, o descreve com `.text(...)`: um `TextContent` com o texto, o cursor e a seleção como deslocamentos em bytes, e cada linha visual com seus limites e caracteres. Leitores de tela passam a lê-lo linha por linha como um campo de texto, e seus pedidos para mover a seleção ou mudar o texto (`SetTextSelection`, `ReplaceSelectedText`, `SetValue`) chegam ao `Control` do elemento. Num documento longo, descreva as linhas na tela.
+
+```rust
+let editor = canvas(draw)
+    .focusable()
+    .semantics(
+        Semantics::new(Role::MultilineTextInput)
+            .label("main.rs")
+            .text(move || visible_text(document.get())),
+    )
+    .control(EditorRequests);
+```
+
 ## Conferindo
 
 - `TestHarness::assert_accessible()` falha quando um controle ou uma imagem não tem nome.
