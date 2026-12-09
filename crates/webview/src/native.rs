@@ -110,6 +110,29 @@ pub(crate) fn create(
         for script in &options.initialization_scripts {
             builder = builder.with_initialization_script(script);
         }
+        if let Some([red, green, blue, alpha]) = options.background {
+            builder = builder.with_background_color((red, green, blue, alpha));
+        }
+        if options.deny_downloads {
+            builder = builder.with_download_started_handler(|_, _| false);
+        }
+        if options.deny_permissions {
+            builder = builder.with_permission_handler(|_| wry::PermissionResponse::Deny);
+        }
+        if page.inner.on_new_window.borrow().is_some() {
+            let (tasks, proxy) = (pages.tasks.clone(), pages.proxy.clone());
+            let weak = Rc::downgrade(&page.inner);
+            builder = builder.with_new_window_req_handler(move |url, _| {
+                let weak = weak.clone();
+                // The handler runs on the event loop, with nothing borrowed.
+                WindowPages::later(&tasks, &proxy, move || {
+                    if let Some(inner) = weak.upgrade() {
+                        WebView { inner }.request_new_window(&url);
+                    }
+                });
+                wry::NewWindowResponse::Deny
+            });
+        }
         builder = match content {
             Content::Url(url) => builder.with_url(url),
             Content::Html(html) => builder.with_html(html),
@@ -215,6 +238,7 @@ pub(crate) fn flush(inner: &Inner) {
             Command::Eval(script) => native.view.evaluate_script(&script),
             Command::Reload => native.view.reload(),
             Command::Focus => native.view.focus(),
+            Command::ReleaseFocus => native.view.focus_parent(),
         };
         result = result.and(done);
     }

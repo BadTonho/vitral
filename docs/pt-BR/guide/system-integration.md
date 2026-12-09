@@ -120,9 +120,10 @@ App::new()
 
 - **Conteúdo:** `WebView::url` ou `WebView::html` para começar, depois `navigate`, `load_html`, `reload` e `eval(script)`.
 - **Mensagens:** a página envia texto com `window.ipc.postMessage(text)`, que chega em `on_message` na thread da interface.
-- **Navegação:** `on_navigation` decide quais endereços a página pode abrir.
+- **Navegação:** `on_navigation` decide quais endereços a página pode abrir. `on_new_window` impede que a página abra janelas próprias e entrega à aplicação cada endereço que ela pedir.
 - **Estado:** `title()`, `is_loading()`, `current_url()` e `error()` seguem sinais, então um texto ligado a eles se atualiza sozinho.
-- **Opções:** `transparent`, `devtools`, `user_agent` e `initialization_script`. `WebViewExtension::data_dir` define onde o motor guarda o cache e o armazenamento; a aplicação escolhe a pasta.
+- **Opções:** `transparent`, `devtools`, `user_agent`, `initialization_script`, `background` (a cor exibida antes de a página pintar), e `deny_downloads` e `deny_permissions` para páginas que não devem salvar arquivos nem pedir câmera, microfone ou localização.
+- **Teclado:** `focus` dá o teclado à página; `release_focus` o devolve à janela, já que uma página clicada pelo usuário continua com ele mesmo quando um elemento recebe o foco. `WebViewExtension::data_dir` define onde o motor guarda o cache e o armazenamento; a aplicação escolhe a pasta.
 
 A página é uma janela nativa sobre a interface, então sempre aparece acima do que o Vitral desenha. O elemento acompanha o layout, a rolagem e o recorte. Enquanto um menu, popover ou diálogo o cobre, a página fica escondida, e o fundo do próprio elemento aparece no lugar dela. Quando um contêiner de rolagem corta parte do elemento, a página é ajustada à parte que continua visível.
 

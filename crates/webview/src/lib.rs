@@ -90,6 +90,14 @@ pub struct WebViewOptions {
     pub user_agent: Option<String>,
     /// Scripts that run in every page before its own.
     pub initialization_scripts: Vec<String>,
+    /// The color shown before the page paints, and behind its transparent parts when it is
+    /// not [`transparent`](Self::transparent), as red, green, blue and alpha.
+    pub background: Option<[u8; 4]>,
+    /// Refuses the downloads the page starts.
+    pub deny_downloads: bool,
+    /// Refuses the page's requests for the camera, microphone, location and other
+    /// permissions instead of asking the user.
+    pub deny_permissions: bool,
 }
 
 /// Something asked of a page before it existed, done once it does.
@@ -98,10 +106,12 @@ pub(crate) enum Command {
     Eval(String),
     Reload,
     Focus,
+    ReleaseFocus,
 }
 
 type MessageHandler = Rc<dyn Fn(&str)>;
 type NavigationPolicy = Rc<dyn Fn(&str) -> bool>;
+type NewWindowHandler = Rc<dyn Fn(&str)>;
 
 pub(crate) struct Inner {
     pub options: RefCell<WebViewOptions>,
@@ -117,6 +127,7 @@ pub(crate) struct Inner {
     pub error: Signal<Option<WebViewError>>,
     pub on_message: RefCell<Vec<MessageHandler>>,
     pub on_navigation: RefCell<Option<NavigationPolicy>>,
+    pub on_new_window: RefCell<Option<NewWindowHandler>>,
 }
 
 /// A web page, shown by a [`webview`] element. Clones share the page, so one clone can go
@@ -145,6 +156,7 @@ impl WebView {
                 error: signal(None),
                 on_message: RefCell::new(Vec::new()),
                 on_navigation: RefCell::new(None),
+                on_new_window: RefCell::new(None),
             }),
         }
     }
@@ -195,6 +207,27 @@ impl WebView {
         self
     }
 
+    /// The color shown before the page paints, as red, green, blue and alpha.
+    #[must_use]
+    pub fn background(self, rgba: [u8; 4]) -> Self {
+        self.inner.options.borrow_mut().background = Some(rgba);
+        self
+    }
+
+    /// Refuses, or allows again, the downloads the page starts.
+    #[must_use]
+    pub fn deny_downloads(self, deny: bool) -> Self {
+        self.inner.options.borrow_mut().deny_downloads = deny;
+        self
+    }
+
+    /// Refuses, or lets the engine ask the user about, the page's permission requests.
+    #[must_use]
+    pub fn deny_permissions(self, deny: bool) -> Self {
+        self.inner.options.borrow_mut().deny_permissions = deny;
+        self
+    }
+
     /// Loads `url`.
     pub fn navigate(&self, url: impl Into<String>) {
         let url = url.into();
@@ -227,6 +260,13 @@ impl WebView {
         self.command(Command::Focus);
     }
 
+    /// Gives the keyboard back to the window, after the page had it. Focusing an element
+    /// does not take the keyboard from a page the user clicked, since the page is a native
+    /// window of its own.
+    pub fn release_focus(&self) {
+        self.command(Command::ReleaseFocus);
+    }
+
     fn command(&self, command: Command) {
         self.inner.pending.borrow_mut().push(command);
         native::flush(&self.inner);
@@ -242,6 +282,27 @@ impl WebView {
     /// one. It runs while the engine waits, so it should decide from the address alone.
     pub fn on_navigation(&self, policy: impl Fn(&str) -> bool + 'static) {
         *self.inner.on_navigation.borrow_mut() = Some(Rc::new(policy));
+    }
+
+    /// Keeps the page from opening windows of its own, such as for links with
+    /// `target="_blank"` or `window.open`: each address it asks for goes to `handler`
+    /// instead, which may open it elsewhere. Set it before the page is created.
+    pub fn on_new_window(&self, handler: impl Fn(&str) + 'static) {
+        *self.inner.on_new_window.borrow_mut() = Some(Rc::new(handler));
+    }
+
+    /// Whether the page may open a window for `url`, as the engine asks when the page tries.
+    /// With [`WebView::on_new_window`] set, it never may, and the handler receives `url`;
+    /// tests call it to act as the page.
+    pub fn request_new_window(&self, url: &str) -> bool {
+        let handler = self.inner.on_new_window.borrow().clone();
+        match handler {
+            Some(handler) => {
+                handler(url);
+                false
+            }
+            None => true,
+        }
     }
 
     /// The page's title; reading it in a closure property follows changes.

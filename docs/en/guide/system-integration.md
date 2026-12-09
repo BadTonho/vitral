@@ -120,9 +120,10 @@ App::new()
 
 - **Content:** `WebView::url` or `WebView::html` to start, then `navigate`, `load_html`, `reload` and `eval(script)`.
 - **Messages:** the page sends text with `window.ipc.postMessage(text)`, which arrives in `on_message` on the interface thread.
-- **Navigation:** `on_navigation` decides which addresses the page may open.
+- **Navigation:** `on_navigation` decides which addresses the page may open. `on_new_window` keeps the page from opening windows of its own and hands each address it asks for to the application instead.
 - **State:** `title()`, `is_loading()`, `current_url()` and `error()` follow signals, so text bound to them updates by itself.
-- **Options:** `transparent`, `devtools`, `user_agent` and `initialization_script`. `WebViewExtension::data_dir` sets where the engine keeps its cache and storage; the application chooses the folder.
+- **Options:** `transparent`, `devtools`, `user_agent`, `initialization_script`, `background` (the color shown before the page paints), and `deny_downloads` and `deny_permissions` for pages that should not save files or ask for the camera, microphone or location.
+- **Keyboard:** `focus` gives the page the keyboard; `release_focus` gives it back to the window, since a page the user clicked keeps it even when an element is focused. `WebViewExtension::data_dir` sets where the engine keeps its cache and storage; the application chooses the folder.
 
 The page is a native window over the interface, so it always shows above what Vitral draws. The element follows layout, scrolling and clipping. While a menu, popover or dialog covers it, the page is hidden, and the element's own background shows in its place. When a scroll container cuts off part of the element, the page is fitted to the part left visible.
 

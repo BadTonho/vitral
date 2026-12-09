@@ -75,3 +75,28 @@ fn navigating_before_the_page_exists_is_remembered() {
     assert_eq!(page.title(), "");
     assert!(!page.is_loading());
 }
+
+#[test]
+fn new_windows_go_to_the_handler_instead_of_opening() {
+    let page = WebView::html("<a target=_blank href=https://example.com>x</a>");
+    assert!(
+        page.request_new_window("https://example.com"),
+        "without a handler the engine decides"
+    );
+    let asked = Rc::new(RefCell::new(Vec::new()));
+    let log = asked.clone();
+    page.on_new_window(move |url| log.borrow_mut().push(url.to_owned()));
+    assert!(!page.request_new_window("https://example.com/a"));
+    assert_eq!(*asked.borrow(), vec!["https://example.com/a".to_owned()]);
+}
+
+#[test]
+fn locked_down_pages_can_be_set_up_and_asked_to_release_the_keyboard_before_they_exist() {
+    let page = WebView::html("<p>Report</p>")
+        .background([30, 30, 30, 255])
+        .deny_downloads(true)
+        .deny_permissions(true);
+    page.release_focus();
+    page.focus();
+    assert!(!page.is_created(), "the requests wait for the page");
+}
