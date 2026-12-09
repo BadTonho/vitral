@@ -262,3 +262,38 @@ fn dropping_the_tree_stops_its_effects() {
     label.set(String::from("two"));
     assert_eq!(*runs.borrow(), 1);
 }
+
+#[test]
+fn keyed_rows_placed_absolutely_can_be_removed() {
+    use vitral_layout::{Inset, Length};
+    use vitral_view::for_each;
+    let items = signal(vec![1u32, 2]);
+    let tree = build(move || {
+        container(
+            for_each(
+                move || items.get(),
+                |item| *item,
+                |item| {
+                    empty()
+                        .absolute(Inset {
+                            top: Some(1.0),
+                            left: Some(item as f32 * 20.0),
+                            right: None,
+                            bottom: None,
+                        })
+                        .width(Length::Px(10.0))
+                        .height(Length::Px(10.0))
+                },
+            )
+            .width(Length::Px(0.0))
+            .height(Length::Px(0.0)),
+        )
+    });
+    tree.frame(Size::new(100.0, 100.0));
+    items.set(vec![2]);
+    tree.frame(Size::new(100.0, 100.0));
+    items.set(Vec::new());
+    tree.frame(Size::new(100.0, 100.0));
+    items.set(vec![3]);
+    tree.frame(Size::new(100.0, 100.0));
+}

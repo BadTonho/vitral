@@ -314,3 +314,60 @@ fn content_that_fits_or_does_not_scroll_has_no_range() {
     let tree = build(fits, &[fixed(100.0, 20.0)], Size::new(500.0, 500.0));
     assert_eq!(tree.scroll_range(0), Size::default());
 }
+
+#[test]
+fn removing_an_absolutely_positioned_box_keeps_the_next_layout_working() {
+    // Root, a zero-sized holder, and two absolutely positioned boxes in it. Removing the boxes
+    // must not leave the layout pointing at them, whichever containing block laid them out.
+    let mut tree = LayoutTree::new();
+    tree.set_node(0, &fixed(400.0, 300.0), false);
+    tree.set_node(1, &fixed(0.0, 0.0), false);
+    let placed = |left: f32| LayoutStyle {
+        position: Position::Absolute,
+        inset: Inset {
+            top: Some(10.0),
+            left: Some(left),
+            right: None,
+            bottom: None,
+        },
+        ..fixed(50.0, 40.0)
+    };
+    tree.set_node(2, &placed(20.0), false);
+    tree.set_node(3, &placed(90.0), false);
+    tree.set_children(0, &[1]);
+    tree.set_children(1, &[2, 3]);
+    let available = Size::new(400.0, 300.0);
+    tree.compute(0, available, no_measure);
+    let before = tree.allocated();
+    assert_eq!(tree.rect(3), Some(Rect::new(90.0, 10.0, 50.0, 40.0)));
+
+    tree.remove(3);
+    tree.set_children(1, &[2]);
+    tree.compute(0, available, no_measure);
+    assert_eq!(tree.rect(3), None);
+    assert_eq!(tree.rect(2), Some(Rect::new(20.0, 10.0, 50.0, 40.0)));
+
+    tree.remove(2);
+    tree.set_children(1, &[]);
+    tree.compute(0, available, no_measure);
+    tree.compute(0, available, no_measure);
+    assert_eq!(tree.rect(2), None);
+
+    // Boxes come and go many times: the removed ones are freed once no layout lists them, so
+    // the tree does not grow.
+    for round in 0..50u32 {
+        let id = 10 + round;
+        tree.set_node(id, &placed(30.0), false);
+        tree.set_children(1, &[id]);
+        tree.compute(0, available, no_measure);
+        assert_eq!(tree.rect(id), Some(Rect::new(30.0, 10.0, 50.0, 40.0)));
+        tree.remove(id);
+        tree.set_children(1, &[]);
+        tree.compute(0, available, no_measure);
+    }
+    assert!(
+        tree.allocated() <= before,
+        "{} nodes held after the boxes were removed, {before} before",
+        tree.allocated()
+    );
+}

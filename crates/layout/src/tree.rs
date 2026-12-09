@@ -3,7 +3,10 @@
 use crate::style::{
     Align, Direction, Display, Inset, Justify, LayoutStyle, Length, Overflow, Position, Track,
 };
-use std::{collections::HashMap, hash::Hash};
+use std::{
+    collections::{HashMap, HashSet},
+    hash::Hash,
+};
 use taffy::{
     AlignContent, AlignItems, AvailableSpace, Dimension, LayoutOutput, LengthPercentage,
     LengthPercentageAuto, NodeId, TaffyTree, prelude::TaffyAuto,
@@ -41,6 +44,11 @@ pub struct LayoutTree<Id: Copy + Eq + Hash> {
     ranges: HashMap<Id, Size>,
     /// The root of the last layout, so rectangles can be recomputed after scrolling.
     last_root: Option<NodeId>,
+    /// Removed nodes, detached from the tree but kept until no containing block lists them.
+    /// `taffy` records the absolutely positioned boxes each containing block lays out, and a
+    /// list kept from an earlier layout can still name a box removed since; freeing the box
+    /// at once would leave that list pointing at nothing.
+    released: Vec<NodeId>,
 }
 
 impl<Id: Copy + Eq + Hash> Default for LayoutTree<Id> {
@@ -59,6 +67,7 @@ impl<Id: Copy + Eq + Hash> LayoutTree<Id> {
             offsets: HashMap::new(),
             ranges: HashMap::new(),
             last_root: None,
+            released: Vec::new(),
         }
     }
 
@@ -96,7 +105,11 @@ impl<Id: Copy + Eq + Hash> LayoutTree<Id> {
     /// Removes a node. Its children stay in the tree, detached, until removed too.
     pub fn remove(&mut self, id: Id) {
         if let Some(node) = self.nodes.remove(&id) {
-            let _ = self.taffy.remove(node);
+            if let Some(parent) = self.taffy.parent(node) {
+                let _ = self.taffy.remove_child(parent, node);
+            }
+            let _ = self.taffy.set_node_context(node, None);
+            self.released.push(node);
         }
         self.rects.remove(&id);
         self.translations.remove(&id);
@@ -162,6 +175,35 @@ impl<Id: Copy + Eq + Hash> LayoutTree<Id> {
         );
         self.last_root = result.is_ok().then_some(root_node);
         self.refresh_rects();
+        self.free_released();
+    }
+
+    /// Frees the removed nodes that no containing block lists any more.
+    fn free_released(&mut self) {
+        if self.released.is_empty() {
+            return;
+        }
+        let listed: HashSet<NodeId> = self
+            .nodes
+            .values()
+            .chain(&self.released)
+            .filter_map(|node| self.taffy.hoisted_children(*node).ok())
+            .flatten()
+            .copied()
+            .collect();
+        let (kept, freed): (Vec<_>, Vec<_>) = std::mem::take(&mut self.released)
+            .into_iter()
+            .partition(|node| listed.contains(node));
+        for node in freed {
+            let _ = self.taffy.remove(node);
+        }
+        self.released = kept;
+    }
+
+    /// How many nodes the layout holds, removed ones not yet freed included.
+    #[doc(hidden)]
+    pub fn allocated(&self) -> usize {
+        self.taffy.total_node_count()
     }
 
     /// The node's rectangle from the last [`LayoutTree::compute`], relative to the root and
