@@ -66,6 +66,8 @@ pub(crate) type WheelHandler = Box<dyn FnMut(&WheelEvent) -> Propagation>;
 pub(crate) type KeyHandler = Box<dyn FnMut(&KeyEvent) -> Propagation>;
 pub(crate) type ActionHandler = Box<dyn FnMut(&dyn Any)>;
 pub(crate) type TextHandler = Box<dyn FnMut(&str)>;
+pub(crate) type PreeditHandler = Box<dyn FnMut(&str, Option<std::ops::Range<usize>>)>;
+pub(crate) type ImeAreaFn = std::rc::Rc<dyn Fn() -> Option<vitral_core::Rect>>;
 pub(crate) type InputFilter = Box<dyn Fn(&str) -> String>;
 pub(crate) type FocusChangeHandler = Box<dyn FnMut()>;
 pub(crate) type ContextMenuHandler = Box<dyn FnMut(Point)>;
@@ -111,6 +113,8 @@ pub(crate) struct InputHandlers {
     pub key_down: Option<KeyHandler>,
     pub key_up: Option<KeyHandler>,
     pub text_input: Option<TextHandler>,
+    pub ime_preedit: Option<PreeditHandler>,
+    pub ime_area: Option<ImeAreaFn>,
     pub focus: Option<FocusChangeHandler>,
     pub blur: Option<FocusChangeHandler>,
     pub context_menu: Option<ContextMenuHandler>,

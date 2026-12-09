@@ -63,7 +63,7 @@ Os eventos de tecla começam no elemento focado e sobem até a raiz. Sem nada fo
 
 `KeyEvent` traz a tecla lógica `key` (o que a tecla significa no layout atual, como `"a"` ou `"é"`), o código físico `code` (onde ela fica no teclado), os `modifiers`, se é uma repetição (`repeat`) e o `text` que ela digita. Devolver `Propagation::Stop` encerra o evento: os pais, os atalhos e a entrada de texto não o veem.
 
-`.on_text_input(...)` recebe o texto digitado e o texto confirmado por um método de entrada, para elementos que editam texto do seu próprio jeito.
+`.on_text_input(...)` recebe o texto digitado e o texto confirmado por um método de entrada, para elementos que editam texto do seu próprio jeito. `.on_ime_preedit(...)` recebe o texto que um método de entrada ainda está compondo, com o seu cursor, para o elemento desenhá-lo; um texto vazio encerra a composição. `.ime_area(...)` informa onde está o cursor do elemento, em relação a ele, para o método de entrada abrir a lista de candidatos ao lado dele e não no canto do elemento.
 
 ## Ações e atalhos
 

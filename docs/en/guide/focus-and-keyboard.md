@@ -63,7 +63,7 @@ Key events start at the focused element and go up to the root. With nothing focu
 
 `KeyEvent` holds the logical `key` (what the key means with the current layout, such as `"a"` or `"é"`), the physical `code` (where it is on the keyboard), the `modifiers`, whether it is a `repeat`, and the `text` it types. Returning `Propagation::Stop` ends the event: the parents, shortcuts and text input do not see it.
 
-`.on_text_input(...)` receives typed text and text committed by an input method, for elements that edit text their own way.
+`.on_text_input(...)` receives typed text and text committed by an input method, for elements that edit text their own way. `.on_ime_preedit(...)` receives the text an input method is still composing, with its caret, so the element can draw it; an empty text ends the composition. `.ime_area(...)` tells where the element's caret is, relative to the element, so the input method opens its candidate list next to it instead of at the element's corner.
 
 ## Actions and shortcuts
 

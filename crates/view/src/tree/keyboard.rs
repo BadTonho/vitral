@@ -325,10 +325,23 @@ fn scroll_action(tree: &Shared, id: ElementId, action: ScrollAction) -> bool {
 /// An input method shows text being composed in the focused editor.
 pub(crate) fn ime_preedit(tree: &Shared, text: &str, cursor: Option<Range<usize>>) {
     let focused = tree.borrow().focused;
-    if let Some(id) = focused {
+    let Some(id) = focused else {
+        return;
+    };
+    let is_editor = tree
+        .borrow()
+        .nodes
+        .get(id)
+        .is_some_and(|node| node.editor().is_some());
+    if is_editor {
         editor::preedit(tree, id, text, cursor);
-        settle(tree);
+    } else {
+        fn slot(node: &mut Node) -> &mut Option<crate::builder::PreeditHandler> {
+            &mut node.input.ime_preedit
+        }
+        super::node::with_handler(tree, id, slot, |handler| handler(text, cursor));
     }
+    settle(tree);
 }
 
 /// An input method finished composing `text`.

@@ -502,12 +502,25 @@ impl ViewTree {
     /// Where the caret of the focused editor is, in window coordinates, so the platform can
     /// place the input method's candidate window next to it.
     pub fn ime_cursor_area(&self) -> Option<Rect> {
-        let inner = self.inner.borrow();
-        let focused = inner.focused?;
-        match inner.nodes.get(focused)?.kind {
-            NodeKind::Editor(_) => editor::caret_rect(&inner, focused),
-            _ => inner.layout.rect(focused),
-        }
+        let (rect, area) = {
+            let inner = self.inner.borrow();
+            let focused = inner.focused?;
+            let node = inner.nodes.get(focused)?;
+            if let NodeKind::Editor(_) = node.kind {
+                return editor::caret_rect(&inner, focused);
+            }
+            (inner.layout.rect(focused)?, node.input.ime_area.clone())
+        };
+        // Called with the tree free, as the application's code may read anything.
+        let Some(area) = area.and_then(|area| area()) else {
+            return Some(rect);
+        };
+        Some(Rect::new(
+            rect.origin.x + area.origin.x,
+            rect.origin.y + area.origin.y,
+            area.size.width,
+            area.size.height,
+        ))
     }
 
     /// Sends `action` from the focused element, or the element under the pointer when

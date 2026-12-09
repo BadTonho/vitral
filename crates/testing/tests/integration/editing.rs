@@ -8,7 +8,7 @@ use vitral_render::Primitive;
 use vitral_testing::{HarnessOptions, TestHarness};
 use vitral_text::Selection;
 use vitral_theme::SystemPreferences;
-use vitral_view::{Clipboard, Modifiers, Platform, column, text_edit};
+use vitral_view::{Clipboard, Modifiers, Platform, column, container, text_edit};
 
 fn options(platform: Platform) -> HarnessOptions {
     HarnessOptions {
@@ -262,4 +262,43 @@ fn a_long_single_line_scrolls_to_keep_the_caret_visible() {
     ui.press("Home");
     let caret = ui.tree().ime_cursor_area().unwrap();
     assert!((caret.origin.x - 10.0).abs() < 1.0, "{caret:?}");
+}
+
+/// Text being composed, with its caret.
+type Composition = (String, Option<std::ops::Range<usize>>);
+
+#[test]
+fn an_element_drawing_its_own_text_receives_the_composition_and_places_the_candidates() {
+    let composed: Rc<RefCell<Vec<Composition>>> = Rc::default();
+    let typed: Rc<RefCell<String>> = Rc::default();
+    let caret = signal(vitral_core::Rect::new(30.0, 10.0, 2.0, 16.0));
+    let (seen, text) = (composed.clone(), typed.clone());
+    let mut ui = TestHarness::new(400.0, 300.0, move || {
+        column((
+            vitral_view::empty().height(20.0),
+            container(vitral_view::empty())
+                .focus(vitral_view::FocusHandle::new())
+                .width(200.0)
+                .height(100.0)
+                .on_text_input(move |typed| text.borrow_mut().push_str(typed))
+                .on_ime_preedit(move |text, cursor| {
+                    seen.borrow_mut().push((text.to_owned(), cursor));
+                })
+                .ime_area(move || Some(caret.get_untracked())),
+        ))
+    });
+    ui.tab();
+    assert!(ui.tree().ime_allowed());
+    ui.ime_preedit("にほ");
+    assert_eq!(
+        composed.borrow().as_slice(),
+        [("にほ".to_owned(), Some(6..6))]
+    );
+    // The candidates go next to the caret the element reports, inside the element.
+    let area = ui.tree().ime_cursor_area().unwrap();
+    assert_eq!((area.origin.x, area.origin.y), (30.0, 30.0));
+    caret.set(vitral_core::Rect::new(50.0, 10.0, 2.0, 16.0));
+    assert_eq!(ui.tree().ime_cursor_area().unwrap().origin.x, 50.0);
+    ui.ime_commit("日本");
+    assert_eq!(typed.borrow().as_str(), "日本");
 }

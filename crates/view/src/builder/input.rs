@@ -291,6 +291,26 @@ impl Element {
         self
     }
 
+    /// Receives the text an input method is composing while this element has focus, with
+    /// the composition's caret as a byte range in it, for elements that draw their own
+    /// text. An empty text ends the composition; the result arrives through
+    /// [`Element::on_text_input`].
+    pub fn on_ime_preedit(
+        mut self,
+        handler: impl FnMut(&str, Option<std::ops::Range<usize>>) + 'static,
+    ) -> Self {
+        self.input.ime_preedit = Some(Box::new(handler));
+        self
+    }
+
+    /// Where the caret is inside this element, relative to its top-left corner, so input
+    /// methods place their candidate list next to it. Without it, or when it returns
+    /// `None`, they use the whole element.
+    pub fn ime_area(mut self, area: impl Fn() -> Option<vitral_core::Rect> + 'static) -> Self {
+        self.input.ime_area = Some(Rc::new(area));
+        self
+    }
+
     // ---- actions ------------------------------------------------------------------------
 
     /// Triggers `action` when `shortcut` is pressed while focus is in this element. Bindings
