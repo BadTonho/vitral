@@ -16,6 +16,10 @@ button("Abrir").on_click(move || {
 
 Chame `use_windows()` na função de view e mova o resultado para os handlers. A view da nova janela roda uma vez, depois do evento atual. O `WindowHandle` devolvido pode `close` (fechar), `focus` (focar) e `set_title` (renomear), minimizar, maximizar ou arrastar a janela e colocá-la em tela cheia com `set_fullscreen` ou `toggle_fullscreen`; `is_open()`, `is_maximized()` e `is_fullscreen()` são reativos. `use_window()` é a janela sendo montada, então o conteúdo dela pode fechá-la. A aplicação termina quando a última janela fecha.
 
+## Janelas sem decorações
+
+`WindowOptions::decorations(false)` deixa a barra de título e as bordas por conta da aplicação, que desenha as suas e move a janela com `drag_window`. Uma janela redimensionável sem decorações continua sendo redimensionada pelas bordas: uma faixa de `resize_border` pixels lógicos (4 por padrão) ao longo delas mostra as setas de redimensionar, e um clique ali redimensiona a janela em vez de chegar à interface. `resize_border(0.0)` desliga a faixa. Janelas maximizadas e em tela cheia não têm a faixa.
+
 ## Estado compartilhado entre janelas
 
 Sinais criados na view de uma janela param quando ela fecha. Crie o que várias janelas usam com `Windows::shared`, uma única vez:

@@ -30,6 +30,10 @@ pub struct WindowOptions {
     pub resizable: bool,
     /// Whether the operating system draws its title bar and borders around the window.
     pub decorations: bool,
+    /// How wide, in logical pixels, the band along the edges of a resizable window without
+    /// decorations is where the pointer resizes it, as the system's borders would. Zero
+    /// leaves resizing to the application.
+    pub resize_border: f32,
     /// Optional RGBA window icon shown in the taskbar, title bar or window switcher.
     pub icon: Option<Bitmap>,
     /// Application identifier for desktop environments (Wayland `app_id` / X11 `WM_CLASS` on Linux).
@@ -47,6 +51,7 @@ impl WindowOptions {
             min_size: None,
             resizable: true,
             decorations: true,
+            resize_border: 4.0,
             icon: None,
             app_id: None,
             background: None,
@@ -70,6 +75,11 @@ impl WindowOptions {
 
     pub fn decorations(mut self, decorations: bool) -> Self {
         self.decorations = decorations;
+        self
+    }
+
+    pub fn resize_border(mut self, width: f32) -> Self {
+        self.resize_border = width.max(0.0);
         self
     }
 

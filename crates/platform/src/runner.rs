@@ -286,6 +286,13 @@ impl Runner {
             ime_password: false,
             ime_area: None,
             cursor_icon: CursorIcon::Default,
+            resize_border: if options.decorations {
+                0.0
+            } else {
+                options.resize_border
+            },
+            resize_edge: None,
+            shown_resize: None,
             hovered_files: Vec::new(),
             wake_at: None,
         };
@@ -636,12 +643,14 @@ impl ApplicationHandler<UserEvent> for Runner {
             WindowEvent::CursorMoved { position, .. } => {
                 let open = &mut self.windows[index];
                 open.cursor = logical_point(position, open.scale());
+                open.update_resize_edge();
                 if !open.inspector.active {
                     open.tree.pointer_moved(open.cursor);
                 }
             }
             WindowEvent::CursorLeft { .. } => {
-                let open = &self.windows[index];
+                let open = &mut self.windows[index];
+                open.resize_edge = None;
                 open.tree.pointer_left(open.cursor);
             }
             WindowEvent::MouseInput { state, button, .. } => {
@@ -653,6 +662,14 @@ impl ApplicationHandler<UserEvent> for Runner {
                         open.inspector.click(&open.tree, open.cursor, size);
                         open.window.request_redraw();
                     }
+                    return;
+                }
+                // A press on the band along the edges resizes the window instead.
+                if state == ElementState::Pressed
+                    && button == vitral_view::MouseButton::Left
+                    && let Some(direction) = open.resize_edge
+                {
+                    let _ = open.window.drag_resize_window(direction);
                     return;
                 }
                 match state {

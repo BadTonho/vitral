@@ -10,8 +10,46 @@ use vitral_core::{Color, Point, Rect, Size};
 use vitral_view::{CursorIcon, Modifiers, ViewTree, WindowKey, WindowOptions};
 use winit::{
     dpi::{LogicalPosition, LogicalSize},
-    window::{ImePurpose, Window, WindowAttributes},
+    window::{ImePurpose, ResizeDirection, Window, WindowAttributes},
 };
+
+/// The edge or corner of a window of `size` that the pointer at `point` resizes, within
+/// `border` of the edges. Corners take twice as much room along each edge, to be easier to
+/// grab.
+pub(crate) fn resize_direction(size: Size, point: Point, border: f32) -> Option<ResizeDirection> {
+    if border <= 0.0 || point.x < 0.0 || point.y < 0.0 {
+        return None;
+    }
+    if point.x >= size.width || point.y >= size.height {
+        return None;
+    }
+    let corner = border * 2.0;
+    let (left, right) = (point.x < border, point.x >= size.width - border);
+    let (top, bottom) = (point.y < border, point.y >= size.height - border);
+    let (near_left, near_right) = (point.x < corner, point.x >= size.width - corner);
+    let (near_top, near_bottom) = (point.y < corner, point.y >= size.height - corner);
+    use ResizeDirection::*;
+    let direction = if (top && near_left) || (left && near_top) {
+        NorthWest
+    } else if (top && near_right) || (right && near_top) {
+        NorthEast
+    } else if (bottom && near_left) || (left && near_bottom) {
+        SouthWest
+    } else if (bottom && near_right) || (right && near_bottom) {
+        SouthEast
+    } else if top {
+        North
+    } else if bottom {
+        South
+    } else if left {
+        West
+    } else if right {
+        East
+    } else {
+        return None;
+    };
+    Some(direction)
+}
 
 /// What winit needs to open a window as asked.
 pub(crate) fn attributes(options: &WindowOptions) -> WindowAttributes {
@@ -61,6 +99,12 @@ pub(crate) struct OpenWindow {
     pub ime_password: bool,
     pub ime_area: Option<Rect>,
     pub cursor_icon: CursorIcon,
+    /// The band along the edges that resizes the window; zero when the system's borders do.
+    pub resize_border: f32,
+    /// The edge or corner under the pointer, which a press resizes from.
+    pub resize_edge: Option<ResizeDirection>,
+    /// The resize arrow shown instead of the tree's pointer.
+    pub shown_resize: Option<ResizeDirection>,
     /// OS files currently hovered over this window.
     pub hovered_files: Vec<std::path::PathBuf>,
     /// When the tree asked to be drawn again, such as for the caret blink.
@@ -74,6 +118,19 @@ impl OpenWindow {
 
     pub fn logical_size(&self) -> Size {
         logical_size(self.window.inner_size(), self.scale())
+    }
+
+    /// Finds the edge under the pointer, where a press resizes the window.
+    pub fn update_resize_edge(&mut self) {
+        let resizable = self.resize_border > 0.0
+            && self.window.is_resizable()
+            && !self.window.is_maximized()
+            && self.window.fullscreen().is_none();
+        self.resize_edge = if resizable {
+            resize_direction(self.logical_size(), self.cursor, self.resize_border)
+        } else {
+            None
+        };
     }
 
     /// Tells assistive technologies what the window shows: everything when `full`, else
@@ -133,7 +190,16 @@ impl OpenWindow {
             }
         }
         let icon = self.tree.cursor_icon();
-        if icon != self.cursor_icon {
+        if self.resize_edge != self.shown_resize {
+            self.shown_resize = self.resize_edge;
+            self.cursor_icon = icon;
+            match self.resize_edge {
+                Some(direction) => self
+                    .window
+                    .set_cursor(winit::window::CursorIcon::from(direction)),
+                None => self.window.set_cursor(cursor_icon(icon)),
+            }
+        } else if self.resize_edge.is_none() && icon != self.cursor_icon {
             self.cursor_icon = icon;
             self.window.set_cursor(cursor_icon(icon));
         }
@@ -144,6 +210,27 @@ impl OpenWindow {
 mod tests {
     use super::*;
     use vitral_core::Bitmap;
+
+    #[test]
+    fn the_edges_and_corners_resize_and_the_inside_does_not() {
+        let size = Size::new(800.0, 600.0);
+        let at = |x, y| resize_direction(size, Point::new(x, y), 4.0);
+        assert_eq!(at(400.0, 300.0), None);
+        assert_eq!(at(400.0, 1.0), Some(ResizeDirection::North));
+        assert_eq!(at(400.0, 598.0), Some(ResizeDirection::South));
+        assert_eq!(at(0.0, 300.0), Some(ResizeDirection::West));
+        assert_eq!(at(797.0, 300.0), Some(ResizeDirection::East));
+        assert_eq!(
+            at(6.0, 1.0),
+            Some(ResizeDirection::NorthWest),
+            "corners are wider"
+        );
+        assert_eq!(at(799.0, 7.0), Some(ResizeDirection::NorthEast));
+        assert_eq!(at(1.0, 595.0), Some(ResizeDirection::SouthWest));
+        assert_eq!(at(799.0, 599.0), Some(ResizeDirection::SouthEast));
+        assert_eq!(resize_direction(size, Point::new(0.0, 0.0), 0.0), None);
+        assert_eq!(at(-1.0, 300.0), None, "outside the window");
+    }
 
     #[test]
     fn window_attributes_apply_decorations_and_icon() {

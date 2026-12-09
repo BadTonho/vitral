@@ -16,6 +16,10 @@ button("Open").on_click(move || {
 
 Call `use_windows()` in the view function and move it into handlers. The new window's view runs once, after the current event. The `WindowHandle` returned can `close`, `focus` and `set_title` it, minimize, maximize or drag it, and put it in full screen with `set_fullscreen` or `toggle_fullscreen`; `is_open()`, `is_maximized()` and `is_fullscreen()` are reactive. `use_window()` is the window being built, so its content can close it. The application ends when the last window closes.
 
+## Windows without decorations
+
+`WindowOptions::decorations(false)` leaves the title bar and borders to the application, which draws its own and moves the window with `drag_window`. A resizable window without decorations is still resized from its edges: a band of `resize_border` logical pixels (4 by default) along them shows the resize arrows, and a press there resizes the window instead of reaching the interface. `resize_border(0.0)` turns the band off. Maximized and full-screen windows have none.
+
 ## State shared between windows
 
 Signals made in a window's view stop when that window closes. Make what several windows use with `Windows::shared`, once:
