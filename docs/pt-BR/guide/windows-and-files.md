@@ -14,7 +14,7 @@ button("Abrir").on_click(move || {
 })
 ```
 
-Chame `use_windows()` na função de view e mova o resultado para os handlers. A view da nova janela roda uma vez, depois do evento atual. O `WindowHandle` devolvido pode `close` (fechar), `focus` (focar) e `set_title` (renomear), e `is_open()` é reativo. `use_window()` é a janela sendo montada, então o conteúdo dela pode fechá-la. A aplicação termina quando a última janela fecha.
+Chame `use_windows()` na função de view e mova o resultado para os handlers. A view da nova janela roda uma vez, depois do evento atual. O `WindowHandle` devolvido pode `close` (fechar), `focus` (focar) e `set_title` (renomear), minimizar, maximizar ou arrastar a janela e colocá-la em tela cheia com `set_fullscreen` ou `toggle_fullscreen`; `is_open()`, `is_maximized()` e `is_fullscreen()` são reativos. `use_window()` é a janela sendo montada, então o conteúdo dela pode fechá-la. A aplicação termina quando a última janela fecha.
 
 ## Estado compartilhado entre janelas
 

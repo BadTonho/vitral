@@ -408,6 +408,16 @@ impl Runner {
                     self.hub.set_maximized_state(window, current);
                 }
             }
+            WindowCommand::SetFullscreen(window, fullscreen) => {
+                if let Some(open) = self.window_of(window) {
+                    let mode = fullscreen.then(|| {
+                        winit::window::Fullscreen::Borderless(open.window.current_monitor())
+                    });
+                    open.window.set_fullscreen(mode);
+                    let current = open.window.fullscreen().is_some();
+                    self.hub.set_fullscreen_state(window, current);
+                }
+            }
             WindowCommand::DragWindow(window) => {
                 if let Some(open) = self.window_of(window) {
                     let _ = open.window.drag_window();
@@ -575,13 +585,18 @@ impl ApplicationHandler<UserEvent> for Runner {
                 }
             }
             WindowEvent::Resized(size) => {
-                let (key, maximized) = {
+                let (key, maximized, fullscreen) = {
                     let open = &mut self.windows[index];
                     open.renderer.resize(size.width, size.height);
                     open.window.request_redraw();
-                    (open.key, open.window.is_maximized())
+                    (
+                        open.key,
+                        open.window.is_maximized(),
+                        open.window.fullscreen().is_some(),
+                    )
                 };
                 self.hub.set_maximized_state(key, maximized);
+                self.hub.set_fullscreen_state(key, fullscreen);
             }
             WindowEvent::ScaleFactorChanged { .. } => {
                 self.windows[index].window.request_redraw();

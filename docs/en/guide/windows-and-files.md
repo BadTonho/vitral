@@ -14,7 +14,7 @@ button("Open").on_click(move || {
 })
 ```
 
-Call `use_windows()` in the view function and move it into handlers. The new window's view runs once, after the current event. The `WindowHandle` returned can `close`, `focus` and `set_title` it, and `is_open()` is reactive. `use_window()` is the window being built, so its content can close it. The application ends when the last window closes.
+Call `use_windows()` in the view function and move it into handlers. The new window's view runs once, after the current event. The `WindowHandle` returned can `close`, `focus` and `set_title` it, minimize, maximize or drag it, and put it in full screen with `set_fullscreen` or `toggle_fullscreen`; `is_open()`, `is_maximized()` and `is_fullscreen()` are reactive. `use_window()` is the window being built, so its content can close it. The application ends when the last window closes.
 
 ## State shared between windows
 

@@ -173,6 +173,8 @@ pub enum WindowCommand {
     Minimize(WindowKey),
     /// Maximize or restore the window.
     SetMaximized(WindowKey, bool),
+    /// Cover the whole screen with the window, without borders, or leave full screen.
+    SetFullscreen(WindowKey, bool),
     /// Start an interactive window drag (for applications drawing their own title bar).
     DragWindow(WindowKey),
     /// Show a file dialog over the window, and call `done` with the answer.
@@ -196,6 +198,9 @@ impl fmt::Debug for WindowCommand {
             WindowCommand::SetMaximized(window, maximized) => {
                 write!(f, "SetMaximized({window:?}, {maximized})")
             }
+            WindowCommand::SetFullscreen(window, fullscreen) => {
+                write!(f, "SetFullscreen({window:?}, {fullscreen})")
+            }
             WindowCommand::DragWindow(window) => write!(f, "DragWindow({window:?})"),
             WindowCommand::FileDialog {
                 window, request, ..
@@ -207,6 +212,7 @@ impl fmt::Debug for WindowCommand {
 struct Entry {
     open: Signal<bool>,
     maximized: Signal<bool>,
+    fullscreen: Signal<bool>,
     on_close_requested: Option<CloseHandler>,
 }
 
@@ -258,7 +264,10 @@ impl WindowHub {
 
     /// A new window, counted as open from now.
     pub fn register(&self) -> WindowKey {
-        let (open, maximized) = self.hub.scope.run(|| (signal(true), signal(false)));
+        let (open, maximized, fullscreen) = self
+            .hub
+            .scope
+            .run(|| (signal(true), signal(false), signal(false)));
         let mut registry = self.hub.registry.borrow_mut();
         registry.next += 1;
         let key = WindowKey(registry.next);
@@ -267,6 +276,7 @@ impl WindowHub {
             Entry {
                 open,
                 maximized,
+                fullscreen,
                 on_close_requested: None,
             },
         );
@@ -287,6 +297,23 @@ impl WindowHub {
             && signal.get_untracked() != maximized
         {
             signal.set(maximized);
+        }
+    }
+
+    /// Updates the reactive full screen state reported by [`WindowHandle::is_fullscreen`].
+    pub fn set_fullscreen_state(&self, window: WindowKey, fullscreen: bool) {
+        let signal = self
+            .hub
+            .registry
+            .borrow()
+            .windows
+            .get(&window)
+            .map(|entry| entry.fullscreen);
+        if let Some(signal) = signal
+            && signal.is_alive()
+            && signal.get_untracked() != fullscreen
+        {
+            signal.set(fullscreen);
         }
     }
 
@@ -464,6 +491,32 @@ impl WindowHandle {
     pub fn toggle_maximized(&self) {
         let current = untrack(|| self.is_maximized());
         self.set_maximized(!current);
+    }
+
+    /// Whether the window covers the whole screen. Reactive.
+    pub fn is_fullscreen(&self) -> bool {
+        let Some(hub) = self.hub.upgrade() else {
+            return false;
+        };
+        let fullscreen = self.key.and_then(|key| {
+            let registry = hub.registry.borrow();
+            registry.windows.get(&key).map(|entry| entry.fullscreen)
+        });
+        fullscreen.is_some_and(|fullscreen| fullscreen.get())
+    }
+
+    /// Makes the window cover the screen it is on, without borders (`true`), or leaves full
+    /// screen (`false`).
+    pub fn set_fullscreen(&self, fullscreen: bool) {
+        if let Some((hub, key)) = self.target() {
+            hub.push(WindowCommand::SetFullscreen(key, fullscreen));
+        }
+    }
+
+    /// Enters or leaves full screen.
+    pub fn toggle_fullscreen(&self) {
+        let current = untrack(|| self.is_fullscreen());
+        self.set_fullscreen(!current);
     }
 
     /// Begins dragging the window with the pointer (for custom title bars).
@@ -731,6 +784,29 @@ mod tests {
         assert!(matches!(
             next.as_slice(),
             [WindowCommand::SetMaximized(k, false)] if *k == key
+        ));
+    }
+
+    #[test]
+    fn full_screen_is_asked_for_and_reported_back() {
+        let hub = WindowHub::new();
+        let key = hub.register();
+        let handle = hub.window(key);
+
+        assert!(!handle.is_fullscreen());
+        handle.toggle_fullscreen();
+        assert!(matches!(
+            hub.take_commands().as_slice(),
+            [WindowCommand::SetFullscreen(k, true)] if *k == key
+        ));
+        // Only what the window reports changes the state.
+        assert!(!handle.is_fullscreen());
+        hub.set_fullscreen_state(key, true);
+        assert!(handle.is_fullscreen());
+        handle.toggle_fullscreen();
+        assert!(matches!(
+            hub.take_commands().as_slice(),
+            [WindowCommand::SetFullscreen(k, false)] if *k == key
         ));
     }
 }
