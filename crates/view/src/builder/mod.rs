@@ -163,6 +163,8 @@ pub(crate) struct FocusOptions {
     pub focusable: bool,
     /// Whether Tab stops at the element; when false it is focused only by clicks or code.
     pub skip_tab: bool,
+    /// Whether a click on the element or one of its children leaves the focus where it was.
+    pub keep_on_click: bool,
     pub trap: bool,
     /// Whether the focusable elements inside share one Tab stop.
     pub group: bool,

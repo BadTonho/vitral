@@ -22,6 +22,7 @@ column((
 
   `is_focus_visible` is true only when focus came from the keyboard (Tab or `FocusHandle::focus`), as with focus rings in browsers: a click focuses without a ring.
 - `.tab_stop(false)` keeps a focusable element out of the Tab order; it still takes focus from clicks and code.
+- `.focus_on_click(false)` makes a click on the element, or on anything inside it, leave the focus where it was, as the buttons of a toolbar do: the text being edited keeps receiving the keys. Tab and `FocusHandle::focus` still focus it.
 - `.on_focus(...)` and `.on_blur(...)` run when the element gains or loses focus.
 - `.disabled(prop)` ignores the pointer, the keyboard and focus for the element and everything inside it. An element that becomes disabled loses focus.
 - `.focus_trap()` keeps Tab and Shift+Tab inside the element while focus is in it, which dialogs need.

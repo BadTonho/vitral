@@ -303,3 +303,50 @@ fn bad_shortcuts_are_reported_not_fatal() {
     assert!(ui.take_errors().is_empty());
     assert!(!ui.press("Ctrl+N"));
 }
+
+#[test]
+fn a_click_on_an_element_that_keeps_the_focus_leaves_it_where_it_was() {
+    let presses = Rc::new(RefCell::new(0));
+    let counted = presses.clone();
+    let mut ui = TestHarness::with_options(300.0, 300.0, linux(), move || {
+        let counted = counted.clone();
+        column((
+            text_edit(signal(String::new())),
+            container(text("Bold"))
+                .padding(4.0)
+                .focusable()
+                .focus_on_click(false)
+                .on_click(move |_| *counted.borrow_mut() += 1),
+            container(row(text("Plain area")))
+                .padding(4.0)
+                .focus_on_click(false),
+            container(text("Takes focus")).padding(4.0).focusable(),
+        ))
+    });
+    ui.tab();
+    let editor = ui.focused();
+    assert!(editor.is_some());
+
+    ui.click_text("Bold");
+    assert_eq!(*presses.borrow(), 1, "the click still reaches the element");
+    assert_eq!(ui.focused(), editor, "the click on Bold moved the focus");
+    ui.type_text("x");
+    assert_eq!(ui.focused_text(), "x");
+
+    ui.click_text("Plain area");
+    assert_eq!(
+        ui.focused(),
+        editor,
+        "a click inside the area moved the focus"
+    );
+
+    // Tab still stops at it.
+    ui.tab();
+    assert_ne!(ui.focused(), editor);
+    let bold = ui.focused();
+
+    // An element that takes focus on click still does.
+    ui.click_text("Takes focus");
+    assert_ne!(ui.focused(), bold);
+    assert_ne!(ui.focused(), editor);
+}

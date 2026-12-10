@@ -251,6 +251,15 @@ impl Element {
         self
     }
 
+    /// Whether a click moves the keyboard focus to this element. When false, a click on the
+    /// element or one of its children leaves the focus where it was, as the buttons of a
+    /// toolbar do: a text being edited keeps receiving the keys. Tab and
+    /// [`FocusHandle::focus`] still focus the element if it is focusable. True by default.
+    pub fn focus_on_click(mut self, focus_on_click: bool) -> Self {
+        self.focus.keep_on_click = !focus_on_click;
+        self
+    }
+
     /// Keeps Tab and Shift+Tab inside this element while focus is in it, cycling from the
     /// last focusable child to the first. Used by dialogs.
     pub fn focus_trap(mut self) -> Self {

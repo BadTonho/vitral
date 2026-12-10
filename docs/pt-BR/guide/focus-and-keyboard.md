@@ -22,6 +22,7 @@ column((
 
   `is_focus_visible` só é verdadeiro quando o foco veio do teclado (Tab ou `FocusHandle::focus`), como os anéis de foco dos navegadores: um clique dá o foco sem anel.
 - `.tab_stop(false)` tira um elemento focável da ordem do Tab; ele ainda recebe o foco por cliques e pelo código.
+- `.focus_on_click(false)` faz um clique no elemento, ou em qualquer coisa dentro dele, deixar o foco onde estava, como fazem os botões de uma barra de ferramentas: o texto em edição continua recebendo as teclas. O Tab e `FocusHandle::focus` ainda dão o foco a ele.
 - `.on_focus(...)` e `.on_blur(...)` rodam quando o elemento ganha ou perde o foco.
 - `.disabled(prop)` ignora o ponteiro, o teclado e o foco no elemento e em tudo dentro dele. Um elemento que fica desabilitado perde o foco.
 - `.focus_trap()` mantém Tab e Shift+Tab dentro do elemento enquanto o foco está nele, como os diálogos precisam.

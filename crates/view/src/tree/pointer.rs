@@ -387,17 +387,30 @@ pub(crate) fn pressed(tree: &Shared, position: Point, button: MouseButton, modif
         return;
     }
 
-    // Focus moves to the nearest focusable element under the pointer, or leaves.
+    // Focus moves to the nearest focusable element under the pointer, or leaves, unless an
+    // element on the way there keeps it where it is.
     let focus_target = {
         let inner = tree.borrow();
-        chain.iter().copied().find(|id| {
-            inner
-                .nodes
-                .get(*id)
-                .is_some_and(|node| node.focus.focusable)
-        })
+        let mut target = Some(None);
+        for node in chain
+            .iter()
+            .filter_map(|id| inner.nodes.get(*id).map(|node| (*id, node)))
+        {
+            let (id, node) = node;
+            if node.focus.keep_on_click {
+                target = None;
+                break;
+            }
+            if node.focus.focusable {
+                target = Some(Some(id));
+                break;
+            }
+        }
+        target
     };
-    set_focus(tree, focus_target, false);
+    if let Some(target) = focus_target {
+        set_focus(tree, target, false);
+    }
 
     // Only the left button shows elements pressed and clicks them.
     if button == MouseButton::Left {
