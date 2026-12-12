@@ -24,7 +24,7 @@ pollster = "1.0.3"
 raw-window-handle = "0.6.2"
 wry = { version = "0.57", default-features = false, features = ["os-webview", "x11"] }
 rfd = "0.17.2"
-wgpu = "30.0.2"
+wgpu = "31.0.1"
 taffy = "0.16.0"
 cosmic-text = "0.19.0"
 slotmap = "1.1.1"
@@ -33,7 +33,7 @@ arboard = { version = "3.6.1", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
 tiny-skia = "0.12"
 softbuffer = { version = "0.4.8", default-features = false }
-resvg = { version = "0.50", default-features = false }
+resvg = { version = "0.51", default-features = false }
 windows = "0.101.0"
 zbus = "5.19.0"
 serde = { version = "1", features = ["derive"] }
